@@ -173,6 +173,10 @@
           <span class="hud-label">ALIGNMENT</span>
           <span class="hud-value" id="alignment-status">SEEKING</span>
         </div>
+        <div class="hud-item">
+          <span class="hud-label">COLLISION</span>
+          <span class="hud-value" id="collision-status">CLEAR</span>
+        </div>
       </div>
       <canvas id="scene" width="960" height="600" aria-label="Move with A and D, jump with W or Space, fast-fall with S, aim the radiant sensor with the mouse, press E to activate it and Q to deactivate it. Collect the parchment seal."></canvas>
     </section>
@@ -190,6 +194,7 @@
       const movementLabel = document.getElementById("movement");
       const sensorStatusLabel = document.getElementById("sensor-status");
       const alignmentStatusLabel = document.getElementById("alignment-status");
+      const collisionStatusLabel = document.getElementById("collision-status");
       const width = canvas.width;
       const height = canvas.height;
       const keys = new Set();
@@ -205,7 +210,8 @@
         gravity: 1250,
         jumpSpeed: 500,
         grounded: true,
-        facing: 1
+        facing: 1,
+        collisionTime: 0
       };
       const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true, beamWidth: 18 };
       const seal = { x: 832, y: 472, w: 27, h: 31, found: false, aligned: false };
@@ -226,6 +232,12 @@
         { x: 710, y: 495, w: 190, h: 22 },
         { x: 120, y: 255, w: 150, h: 18 }
       ];
+      const obstacles = [
+        { x: 320, y: 492, w: 42, h: 56 },
+        { x: 530, y: 486, w: 46, h: 62 },
+        { x: 625, y: 506, w: 38, h: 42 }
+      ];
+      const solids = platforms.concat(obstacles);
       let score = 0;
       let lastTime = 0;
       let elapsed = 0;
@@ -376,6 +388,31 @@
             ctx.lineTo(seam - 3, y + h - 4);
             ctx.stroke();
           }
+        });
+      }
+
+      function drawObstacles() {
+        obstacles.forEach(({ x, y, w, h }) => {
+          ctx.fillStyle = "#100e0c";
+          ctx.fillRect(x + 4, y + 6, w, h + 8);
+          const stone = ctx.createLinearGradient(x, y, x + w, y);
+          stone.addColorStop(0, "#30291f");
+          stone.addColorStop(.48, "#574831");
+          stone.addColorStop(1, "#29231b");
+          ctx.fillStyle = stone;
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = "#89704a";
+          ctx.fillRect(x + 2, y, w - 4, 3);
+          ctx.strokeStyle = "rgba(201, 168, 112, .34)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + .5, y + 3.5, w - 1, h - 4);
+          ctx.strokeStyle = "rgba(15, 12, 9, .55)";
+          ctx.beginPath();
+          ctx.moveTo(x + w * .28, y + 10);
+          ctx.lineTo(x + w * .3, y + h - 8);
+          ctx.moveTo(x + w * .68, y + 9);
+          ctx.lineTo(x + w * .66, y + h - 9);
+          ctx.stroke();
         });
       }
 
@@ -616,6 +653,8 @@
       }
 
       function movePlayer(dt) {
+        let collided = false;
+        const wasGrounded = player.grounded;
         const inputX = Number(keys.has("d")) - Number(keys.has("a"));
         if (inputX) {
           player.velocity.x = approach(
@@ -629,51 +668,96 @@
           player.velocity.x = approach(player.velocity.x, 0, drag * dt);
         }
 
-        player.position.x += player.velocity.x * dt;
-        for (const platform of platforms) {
-          if (overlaps(playerBounds(), platform)) {
-            player.position.x = player.velocity.x > 0
-              ? platform.x - player.width
-              : platform.x + platform.w;
-            player.velocity.x = 0;
+        const previousX = player.position.x;
+        const horizontalMovement = player.velocity.x * dt;
+        let nextX = previousX + horizontalMovement;
+        let horizontalCollision = false;
+        if (horizontalMovement !== 0) {
+          for (const solid of solids) {
+            const overlapsVertically =
+              player.position.y < solid.y + solid.h &&
+              player.position.y + player.height > solid.y;
+            if (!overlapsVertically) continue;
+
+            if (horizontalMovement > 0 &&
+                previousX + player.width <= solid.x &&
+                nextX + player.width > solid.x) {
+              nextX = Math.min(nextX, solid.x - player.width);
+              horizontalCollision = true;
+            } else if (horizontalMovement < 0 &&
+                previousX >= solid.x + solid.w &&
+                nextX < solid.x + solid.w) {
+              nextX = Math.max(nextX, solid.x + solid.w);
+              horizontalCollision = true;
+            }
           }
         }
+
         const leftBoundary = 12;
         const rightBoundary = width - player.width - 12;
-        if (player.position.x < leftBoundary) {
-          player.position.x = leftBoundary;
+        if (nextX < leftBoundary) {
+          nextX = leftBoundary;
+          horizontalCollision = true;
+        } else if (nextX > rightBoundary) {
+          nextX = rightBoundary;
+          horizontalCollision = true;
+        }
+        player.position.x = nextX;
+        if (horizontalCollision) {
           player.velocity.x = 0;
-        } else if (player.position.x > rightBoundary) {
-          player.position.x = rightBoundary;
-          player.velocity.x = 0;
+          collided = true;
         }
 
         player.grounded = false;
         const fastFalling = keys.has("s") && player.velocity.y > 0;
         player.velocity.y += player.gravity * dt * (fastFalling ? 1.8 : 1);
-        player.position.y += player.velocity.y * dt;
-        for (const platform of platforms) {
-          if (overlaps(playerBounds(), platform)) {
-            if (player.velocity.y > 0) {
-              player.position.y = platform.y - player.height;
+        const previousY = player.position.y;
+        const verticalMovement = player.velocity.y * dt;
+        let nextY = previousY + verticalMovement;
+        let verticalCollision = false;
+        if (verticalMovement !== 0) {
+          for (const solid of solids) {
+            const overlapsHorizontally =
+              player.position.x < solid.x + solid.w &&
+              player.position.x + player.width > solid.x;
+            if (!overlapsHorizontally) continue;
+
+            if (verticalMovement > 0 &&
+                previousY + player.height <= solid.y &&
+                nextY + player.height > solid.y) {
+              nextY = Math.min(nextY, solid.y - player.height);
+              verticalCollision = true;
               player.grounded = true;
-            } else if (player.velocity.y < 0) {
-              player.position.y = platform.y + platform.h;
+            } else if (verticalMovement < 0 &&
+                previousY >= solid.y + solid.h &&
+                nextY < solid.y + solid.h) {
+              nextY = Math.max(nextY, solid.y + solid.h);
+              verticalCollision = true;
             }
-            player.velocity.y = 0;
           }
+        }
+        player.position.y = nextY;
+        if (verticalCollision) {
+          if (verticalMovement < 0 || (!wasGrounded && player.velocity.y > 40)) {
+            collided = true;
+          }
+          player.velocity.y = 0;
         }
 
         const ceiling = 35;
         const floorBoundary = height - player.height - 12;
         if (player.position.y < ceiling) {
           player.position.y = ceiling;
+          if (player.velocity.y < 0) collided = true;
           player.velocity.y = Math.max(0, player.velocity.y);
         } else if (player.position.y > floorBoundary) {
           player.position.y = floorBoundary;
+          if (!wasGrounded) collided = true;
           player.velocity.y = 0;
           player.grounded = true;
         }
+
+        player.collisionTime = collided ? .45 : Math.max(0, player.collisionTime - dt);
       }
 
       function update(dt) {
@@ -715,6 +799,7 @@
           movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
         }
         sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
+        collisionStatusLabel.textContent = player.collisionTime > 0 ? "BLOCKED" : "CLEAR";
         alignmentStatusLabel.textContent = seal.found
           ? "RECOVERED"
           : heatSource.discovered
@@ -729,6 +814,7 @@
       function render() {
         drawBackground();
         drawPlatforms();
+        drawObstacles();
         drawSensor();
         drawSeal();
         drawHeatSource();
