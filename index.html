@@ -93,13 +93,13 @@
       top: 24px;
       left: 28px;
       display: flex;
-      gap: 24px;
+      gap: 18px;
       pointer-events: none;
       text-shadow: 0 2px 6px #000;
     }
 
     .hud-item {
-      min-width: 92px;
+      min-width: 82px;
       padding-left: 9px;
       border-left: 1px solid rgba(194, 154, 91, .55);
     }
@@ -133,12 +133,12 @@
 
     @media (max-width: 600px) {
       body { padding: 14px; }
-      .hud { top: 18px; left: 20px; gap: 12px; }
-      .hud-item { min-width: 70px; }
+      .hud { top: 18px; left: 18px; gap: 9px; }
+      .hud-item { min-width: 62px; padding-left: 6px; }
       .hud-label { font-size: 8px; }
-      .hud-value { font-size: 11px; }
+      .hud-value { font-size: 10px; }
       .chapter { display: none; }
-      .hint { font-size: 9px; }
+      .hint { flex-wrap: wrap; font-size: 9px; }
     }
   </style>
 </head>
@@ -161,11 +161,15 @@
           <span class="hud-label">SEALS</span>
           <span class="hud-value" id="score">00 / 01</span>
         </div>
+        <div class="hud-item">
+          <span class="hud-label">MOVEMENT</span>
+          <span class="hud-value" id="movement">GROUNDED</span>
+        </div>
       </div>
-      <canvas id="scene" width="960" height="600" aria-label="Move with WASD. Aim with the mouse. Collect the parchment seal."></canvas>
+      <canvas id="scene" width="960" height="600" aria-label="Move left and right with A and D, jump with W or Space, fast-fall with S, and aim with the mouse. Collect the parchment seal."></canvas>
     </section>
     <footer class="hint">
-      <span><strong>W A S D</strong> &nbsp; move &nbsp;·&nbsp; <strong>Mouse</strong> &nbsp; aim</span>
+      <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim</span>
       <span class="objective">Find the lost seal</span>
     </footer>
   </main>
@@ -175,11 +179,24 @@
       const ctx = canvas.getContext("2d");
       const positionLabel = document.getElementById("position");
       const scoreLabel = document.getElementById("score");
+      const movementLabel = document.getElementById("movement");
       const width = canvas.width;
       const height = canvas.height;
       const keys = new Set();
       const mouse = { x: 480, y: 300 };
-      const player = { x: 38, y: 505, w: 25, h: 34, speed: 190, facing: 1 };
+      const player = {
+        position: { x: 38, y: 514 },
+        velocity: { x: 0, y: 0 },
+        width: 25,
+        height: 34,
+        speed: 230,
+        acceleration: 1500,
+        friction: 1900,
+        gravity: 1250,
+        jumpSpeed: 500,
+        grounded: true,
+        facing: 1
+      };
       const sensor = { x: 738, y: 155, r: 12 };
       const seal = { x: 832, y: 472, w: 27, h: 31, found: false };
       const platforms = [
@@ -364,8 +381,8 @@
       }
 
       function drawPlayer() {
-        const cx = player.x + player.w / 2;
-        const cy = player.y + player.h / 2;
+        const cx = player.position.x + player.width / 2;
+        const cy = player.position.y + player.height / 2;
         const aimAngle = Math.atan2(mouse.y - cy, mouse.x - cx);
         ctx.save();
         ctx.translate(cx, cy);
@@ -422,8 +439,8 @@
       }
 
       function drawAim() {
-        const cx = player.x + player.w / 2;
-        const cy = player.y + player.h / 2;
+        const cx = player.position.x + player.width / 2;
+        const cy = player.position.y + player.height / 2;
         ctx.strokeStyle = "rgba(239, 209, 156, .2)";
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 7]);
@@ -451,49 +468,100 @@
           a.y < b.y + b.h && a.y + a.h > b.y;
       }
 
-      function movePlayer(dx, dy) {
-        if (dx) {
-          player.x += dx;
-          for (const platform of platforms) {
-            if (overlaps(player, platform)) {
-              player.x = dx > 0 ? platform.x - player.w : platform.x + platform.w;
-            }
-          }
-          player.x = Math.max(12, Math.min(width - player.w - 12, player.x));
+      function playerBounds() {
+        return {
+          x: player.position.x,
+          y: player.position.y,
+          w: player.width,
+          h: player.height
+        };
+      }
+
+      function approach(value, target, amount) {
+        if (value < target) return Math.min(value + amount, target);
+        return Math.max(value - amount, target);
+      }
+
+      function movePlayer(dt) {
+        const inputX = Number(keys.has("d")) - Number(keys.has("a"));
+        if (inputX) {
+          player.velocity.x = approach(
+            player.velocity.x,
+            inputX * player.speed,
+            player.acceleration * dt
+          );
+          player.facing = inputX;
+        } else {
+          const drag = player.grounded ? player.friction : player.friction * .25;
+          player.velocity.x = approach(player.velocity.x, 0, drag * dt);
         }
-        if (dy) {
-          player.y += dy;
-          for (const platform of platforms) {
-            if (overlaps(player, platform)) {
-              player.y = dy > 0 ? platform.y - player.h : platform.y + platform.h;
-            }
+
+        player.position.x += player.velocity.x * dt;
+        for (const platform of platforms) {
+          if (overlaps(playerBounds(), platform)) {
+            player.position.x = player.velocity.x > 0
+              ? platform.x - player.width
+              : platform.x + platform.w;
+            player.velocity.x = 0;
           }
-          player.y = Math.max(35, Math.min(height - player.h - 12, player.y));
+        }
+        const leftBoundary = 12;
+        const rightBoundary = width - player.width - 12;
+        if (player.position.x < leftBoundary) {
+          player.position.x = leftBoundary;
+          player.velocity.x = 0;
+        } else if (player.position.x > rightBoundary) {
+          player.position.x = rightBoundary;
+          player.velocity.x = 0;
+        }
+
+        player.grounded = false;
+        const fastFalling = keys.has("s") && player.velocity.y > 0;
+        player.velocity.y += player.gravity * dt * (fastFalling ? 1.8 : 1);
+        player.position.y += player.velocity.y * dt;
+        for (const platform of platforms) {
+          if (overlaps(playerBounds(), platform)) {
+            if (player.velocity.y > 0) {
+              player.position.y = platform.y - player.height;
+              player.grounded = true;
+            } else if (player.velocity.y < 0) {
+              player.position.y = platform.y + platform.h;
+            }
+            player.velocity.y = 0;
+          }
+        }
+
+        const ceiling = 35;
+        const floorBoundary = height - player.height - 12;
+        if (player.position.y < ceiling) {
+          player.position.y = ceiling;
+          player.velocity.y = Math.max(0, player.velocity.y);
+        } else if (player.position.y > floorBoundary) {
+          player.position.y = floorBoundary;
+          player.velocity.y = 0;
+          player.grounded = true;
         }
       }
 
       function update(dt) {
-        let dx = 0, dy = 0;
-        if (keys.has("a")) dx--;
-        if (keys.has("d")) dx++;
-        if (keys.has("w")) dy--;
-        if (keys.has("s")) dy++;
-        if (dx && dy) {
-          dx *= Math.SQRT1_2;
-          dy *= Math.SQRT1_2;
-        }
-        if (dx) player.facing = dx > 0 ? 1 : -1;
-        movePlayer(dx * player.speed * dt, 0);
-        movePlayer(0, dy * player.speed * dt);
+        movePlayer(dt);
 
-        if (!seal.found && overlaps(player, seal)) {
+        if (!seal.found && overlaps(playerBounds(), seal)) {
           seal.found = true;
           score = 1;
           scoreLabel.textContent = `${String(score).padStart(2, "0")} / 01`;
           document.querySelector(".objective").textContent = "Seal recovered";
         }
         positionLabel.textContent =
-          `${String(Math.round(player.x)).padStart(3, "0")}, ${String(Math.round(player.y)).padStart(3, "0")}`;
+          `${String(Math.round(player.position.x)).padStart(3, "0")}, ${String(Math.round(player.position.y)).padStart(3, "0")}`;
+
+        if (player.grounded) {
+          movementLabel.textContent = Math.abs(player.velocity.x) > 10 ? "WALKING" : "GROUNDED";
+        } else if (player.velocity.y < 0) {
+          movementLabel.textContent = "RISING";
+        } else {
+          movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
+        }
       }
 
       function render() {
@@ -524,9 +592,15 @@
 
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
-        if (["w", "a", "s", "d"].includes(key)) {
-          keys.add(key);
+        if (["a", "d", "s", "w", " "].includes(key)) {
           event.preventDefault();
+        }
+        if (["a", "d", "s"].includes(key)) {
+          keys.add(key);
+        }
+        if ((key === "w" || key === " ") && !event.repeat && player.grounded) {
+          player.velocity.y = -player.jumpSpeed;
+          player.grounded = false;
         }
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
