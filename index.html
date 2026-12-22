@@ -323,7 +323,7 @@
         </div>
         <div class="hud-item">
           <span class="hud-label">SENSOR</span>
-          <span class="hud-value" id="sensor-status">1 ACTIVE</span>
+          <span class="hud-value" id="sensor-status">1 OFF</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">ALIGNMENT</span>
@@ -355,19 +355,19 @@
     <div class="completion-overlay" id="completion-overlay" hidden>
       <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completion-title">
         <p class="eyebrow" id="completion-kicker">Tutorial complete</p>
-        <h2 id="completion-title">Level 1 Complete</h2>
-        <p class="completion-message" id="completion-message">All three radiant sensors have discovered their matching heat sources.</p>
+        <h2 id="completion-title">Level 2 Victory</h2>
+        <p class="completion-message" id="completion-message">Activate all three bolometer mechanisms and discover all hidden heat sources.</p>
         <div class="completion-score">
-          <span id="completion-score-label">Heat sources discovered</span>
+          <span id="completion-score-label">Bolometers / heat</span>
           <strong id="completion-score">00 / 03</strong>
         </div>
-        <p class="completion-instructions" id="completion-instructions">Select sensors 1–3, aim each at its matching seal, and keep the beam on the parchment until it heats fully.</p>
-        <button class="completion-button" id="next-level-button" type="button">Proceed to Level 2</button>
+        <p class="completion-instructions" id="completion-instructions">Select each sensor, press E to activate it, then keep its beam on the matching seal until its heat source is discovered.</p>
+        <button class="completion-button" id="next-level-button" type="button">Proceed to Level 3</button>
       </section>
     </div>
     <footer class="hint">
       <span><strong>1–3</strong> &nbsp; select sensor &nbsp;·&nbsp; <strong>Mouse</strong> &nbsp; aim &nbsp;·&nbsp; <strong>E / Q</strong> &nbsp; sensor on/off &nbsp;·&nbsp; <strong>F</strong> &nbsp; lever &nbsp;·&nbsp; <strong>A / D</strong> move &nbsp;·&nbsp; <strong>W / Space</strong> jump &nbsp;·&nbsp; <strong>S</strong> fast-fall</span>
-      <span class="objective">Align every sensor with its matching seal</span>
+      <span class="objective">Activate sensor 1 with E, then align it with seal 1</span>
     </footer>
   </main>
   <script>
@@ -427,26 +427,29 @@
       const mechanisms = [
         {
           id: 1,
-          sensor: { x: 738, y: 155, r: 12, angle: 0, active: true, beamWidth: 18 },
+          sensor: { x: 738, y: 155, r: 12, angle: 0, active: false, beamWidth: 18 },
           seal: { x: 832, y: 472, w: 27, h: 31, found: false, aligned: false },
           heatSource: { x: 845.5, y: 487.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
           aligned: false,
+          activated: false,
           discovered: false
         },
         {
           id: 2,
-          sensor: { x: 488, y: 145, r: 12, angle: 0, active: true, beamWidth: 18 },
+          sensor: { x: 488, y: 145, r: 12, angle: 0, active: false, beamWidth: 18 },
           seal: { x: 420, y: 354, w: 27, h: 31, found: false, aligned: false },
           heatSource: { x: 433.5, y: 369.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
           aligned: false,
+          activated: false,
           discovered: false
         },
         {
           id: 3,
-          sensor: { x: 185, y: 135, r: 12, angle: 0, active: true, beamWidth: 18 },
+          sensor: { x: 185, y: 135, r: 12, angle: 0, active: false, beamWidth: 18 },
           seal: { x: 185, y: 224, w: 27, h: 31, found: false, aligned: false },
           heatSource: { x: 198.5, y: 239.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
           aligned: false,
+          activated: false,
           discovered: false
         }
       ];
@@ -485,7 +488,8 @@
       const waterRiseAmount = 34;
       const waterRiseSpeed = 28;
       let score = 0;
-      let gameState = "level-1";
+      let gameState = "level-2";
+      let level3Unlocked = false;
       let lastTime = 0;
       let elapsed = 0;
 
@@ -996,10 +1000,14 @@
         ctx.arc(sensor.x - 3, sensor.y - 4, 3, 0, Math.PI * 2);
         ctx.fill();
         ctx.save();
-        ctx.fillStyle = isSelected ? "#ffe4a8" : "rgba(218, 191, 145, .8)";
+        ctx.fillStyle = mechanism.activated
+          ? "#ffd46e"
+          : isSelected
+            ? "#ffe4a8"
+            : "rgba(218, 191, 145, .8)";
         ctx.font = "bold 9px monospace";
         ctx.textAlign = "center";
-        ctx.fillText(`S${mechanism.id}`, sensor.x, sensor.y - 27);
+        ctx.fillText(`S${mechanism.id}${mechanism.activated ? " ✓" : ""}`, sensor.x, sensor.y - 27);
         ctx.restore();
       }
 
@@ -1257,7 +1265,7 @@
       }
 
       function interactWithLever() {
-        if (gameState !== "level-1") return;
+        if (gameState !== "level-2") return;
         const playerCenterX = player.position.x + player.width / 2;
         const playerCenterY = player.position.y + player.height / 2;
         const nearest = levers
@@ -1280,30 +1288,33 @@
         nearest.lever.active = !nearest.lever.active;
       }
 
-      function showTutorialComplete() {
-        gameState = "level-1-complete";
-        completionKicker.textContent = "Tutorial complete";
-        completionTitle.textContent = "Level 1 Complete";
-        completionMessage.textContent = "All three radiant sensors have discovered their matching heat sources.";
-        completionScoreLabel.textContent = "Heat sources discovered";
+      function showLevelTwoVictory() {
+        gameState = "level-2-victory";
+        level3Unlocked = true;
+        completionKicker.textContent = "Chamber mastered";
+        completionTitle.textContent = "Level 2 Victory";
+        completionMessage.textContent =
+          "All three bolometer mechanisms are activated and every hidden heat source is discovered.";
+        completionScoreLabel.textContent = "Bolometers / heat";
         completionScore.textContent =
-          `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+          `${String(mechanisms.filter(mechanism => mechanism.activated).length).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
         completionInstructions.textContent =
-          "Tutorial clear: all three sensor-and-seal pairs are aligned. A / D move · W / Space jump · F toggle a nearby lever.";
-        nextLevelButton.textContent = "Proceed to Level 2";
+          "Victory condition met: activate all three sensors and discover all three matching heat sources.";
+        nextLevelButton.textContent = "Proceed to Level 3";
         completionOverlay.hidden = false;
       }
 
-      function showLevelTwoPlaceholder() {
-        gameState = "level-2-preview";
+      function showLevelThreePreview() {
+        if (!level3Unlocked) return;
+        gameState = "level-3-preview";
         completionKicker.textContent = "Next chapter";
-        completionTitle.textContent = "Level 2";
-        completionMessage.textContent = "Level 2 is unlocked, but its chamber is not built yet.";
-        completionScoreLabel.textContent = "Level 1 score";
+        completionTitle.textContent = "Level 3 Unlocked";
+        completionMessage.textContent = "Level 3 is unlocked, but its chamber is not built yet.";
+        completionScoreLabel.textContent = "Level 2 score";
         completionScore.textContent =
           `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
-        completionInstructions.textContent = "Return to the completed tutorial while the next chamber awaits.";
-        nextLevelButton.textContent = "Back to Level 1";
+        completionInstructions.textContent = "All three mechanisms and heat sources are complete. Return to the Level 2 victory screen.";
+        nextLevelButton.textContent = "Back to Level 2";
       }
 
       function movePlayer(dt) {
@@ -1432,7 +1443,7 @@
       }
 
       function update(dt) {
-        if (gameState !== "level-1") return;
+        if (gameState !== "level-2") return;
         player.protectionTime = Math.max(0, player.protectionTime - dt);
         player.inkHitTime = Math.max(0, player.inkHitTime - dt);
         updateWater(dt);
@@ -1472,9 +1483,9 @@
             score = discoveredHeatSources.length;
             scoreLabel.textContent =
               `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
-            if (score === totalHeatSources) {
+            if (mechanisms.every(pair => pair.activated && pair.discovered)) {
               document.querySelector(".objective").textContent = "All heat sources discovered";
-              showTutorialComplete();
+              showLevelTwoVictory();
             } else {
               document.querySelector(".objective").textContent = `Heat source ${mechanism.id} discovered`;
             }
@@ -1591,18 +1602,29 @@
         if (["1", "2", "3"].includes(key) && !event.repeat) {
           selectedMechanismIndex = Number(key) - 1;
         }
-        if (key === "e") mechanisms[selectedMechanismIndex].sensor.active = true;
-        if (key === "q") mechanisms[selectedMechanismIndex].sensor.active = false;
+        if (key === "e") {
+          const mechanism = mechanisms[selectedMechanismIndex];
+          mechanism.sensor.active = true;
+          mechanism.activated = true;
+          document.querySelector(".objective").textContent =
+            `Sensor ${mechanism.id} activated · align with seal ${mechanism.id}`;
+        }
+        if (key === "q") {
+          const mechanism = mechanisms[selectedMechanismIndex];
+          mechanism.sensor.active = false;
+          document.querySelector(".objective").textContent =
+            `Sensor ${mechanism.id} off · press E to activate it`;
+        }
         if (key === "f" && !event.repeat) interactWithLever();
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
       canvas.addEventListener("pointermove", event => Object.assign(mouse, canvasPoint(event)));
       nextLevelButton.addEventListener("click", () => {
-        if (gameState === "level-1-complete") {
-          showLevelTwoPlaceholder();
-        } else if (gameState === "level-2-preview") {
-          showTutorialComplete();
+        if (gameState === "level-2-victory" && level3Unlocked) {
+          showLevelThreePreview();
+        } else if (gameState === "level-3-preview" && level3Unlocked) {
+          showLevelTwoVictory();
         }
       });
 
