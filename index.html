@@ -454,6 +454,46 @@
         }
       ];
       const totalHeatSources = mechanisms.length;
+      const finalChamber = {
+        platforms: [
+          { x: 0, y: 548, w: 960, h: 52 },
+          { x: 60, y: 465, w: 220, h: 22 },
+          { x: 280, y: 385, w: 220, h: 22 },
+          { x: 500, y: 305, w: 220, h: 22 },
+          { x: 720, y: 225, w: 200, h: 22 }
+        ],
+        mechanisms: [
+          {
+            id: 1,
+            sensor: { x: 135, y: 125, r: 12, angle: 0, active: false, beamWidth: 18 },
+            seal: { x: 150, y: 434, w: 27, h: 31, found: false, aligned: false },
+            heatSource: { x: 163.5, y: 449.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
+            aligned: false,
+            activated: false,
+            discovered: false
+          },
+          {
+            id: 2,
+            sensor: { x: 485, y: 110, r: 12, angle: 0, active: false, beamWidth: 18 },
+            seal: { x: 370, y: 354, w: 27, h: 31, found: false, aligned: false },
+            heatSource: { x: 383.5, y: 369.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
+            aligned: false,
+            activated: false,
+            discovered: false
+          },
+          {
+            id: 3,
+            sensor: { x: 835, y: 100, r: 12, angle: 0, active: false, beamWidth: 18 },
+            seal: { x: 790, y: 194, w: 27, h: 31, found: false, aligned: false },
+            heatSource: { x: 803.5, y: 209.5, temperature: 0, scanDuration: .85, discoveryTime: 0 },
+            aligned: false,
+            activated: false,
+            discovered: false
+          }
+        ],
+        discoveredHeatSources: [],
+        score: 0
+      };
       const platforms = [
         { x: 0, y: 548, w: 960, h: 52 },
         { x: 80, y: 455, w: 195, h: 22 },
@@ -489,6 +529,7 @@
       const waterRiseSpeed = 28;
       let score = 0;
       let gameState = "level-2";
+      let finalChamberState = "locked";
       let level3Unlocked = false;
       let lastTime = 0;
       let elapsed = 0;
@@ -496,6 +537,182 @@
       function roundedRect(x, y, w, h, r) {
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, r);
+      }
+
+      function drawFinalBackground() {
+        const stone = ctx.createLinearGradient(0, 0, 0, height);
+        stone.addColorStop(0, "#211710");
+        stone.addColorStop(.58, "#302117");
+        stone.addColorStop(1, "#17110c");
+        ctx.fillStyle = stone;
+        ctx.fillRect(0, 0, width, height);
+
+        const page = ctx.createLinearGradient(0, 30, width, 520);
+        page.addColorStop(0, "#735a39");
+        page.addColorStop(.5, "#a18458");
+        page.addColorStop(1, "#59442c");
+        ctx.fillStyle = "rgba(0, 0, 0, .48)";
+        ctx.fillRect(94, 40, 772, 492);
+        ctx.fillStyle = page;
+        ctx.fillRect(84, 30, 772, 492);
+        ctx.strokeStyle = "rgba(235, 202, 139, .62)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(96, 42, 748, 468);
+        ctx.strokeStyle = "rgba(59, 39, 23, .62)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(103, 49, 734, 454);
+
+        ctx.save();
+        ctx.globalAlpha = .25;
+        for (let y = 88; y < 470; y += 31) {
+          ctx.strokeStyle = "#34251a";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(132, y);
+          ctx.lineTo(806 - ((y / 31) % 4) * 28, y);
+          ctx.stroke();
+          for (let x = 138; x < 798; x += 38) {
+            if ((Math.floor(y / 31) + Math.floor(x / 38)) % 3 === 0) {
+              ctx.fillRect(x, y - 4, 2, 2);
+            }
+          }
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(480, 269);
+        ctx.strokeStyle = "rgba(61, 43, 26, .48)";
+        ctx.lineWidth = 2;
+        [76, 62, 48].forEach(radius => {
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        for (let ray = 0; ray < 12; ray++) {
+          ctx.rotate(Math.PI / 6);
+          ctx.beginPath();
+          ctx.moveTo(0, -83);
+          ctx.lineTo(0, -98);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(56, 38, 22, .58)";
+        ctx.font = "bold 18px Georgia";
+        ctx.textAlign = "center";
+        ctx.fillText("✦", 0, 7);
+        ctx.restore();
+
+        ctx.fillStyle = "rgba(224, 190, 130, .72)";
+        ctx.font = "bold 12px Georgia";
+        ctx.textAlign = "center";
+        ctx.fillText("LIBER CALORIS - FOLIO III", 480, 535);
+
+        ctx.strokeStyle = "rgba(194, 154, 91, .35)";
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.moveTo(32, 536);
+        ctx.lineTo(32, 92);
+        ctx.arc(480, 92, 448, Math.PI, 0);
+        ctx.lineTo(928, 536);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(225, 190, 129, .35)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        [28, 908].forEach(x => {
+          const pillar = ctx.createLinearGradient(x, 0, x + 24, 0);
+          pillar.addColorStop(0, "#211a13");
+          pillar.addColorStop(.5, "#675136");
+          pillar.addColorStop(1, "#241b12");
+          ctx.fillStyle = pillar;
+          ctx.fillRect(x, 76, 24, 476);
+          ctx.fillStyle = "#806541";
+          ctx.fillRect(x - 7, 76, 38, 9);
+          ctx.fillRect(x - 5, 542, 34, 9);
+          ctx.strokeStyle = "rgba(218, 183, 122, .3)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + .5, 86.5, 23, 448);
+        });
+      }
+
+      function drawFinalPlatforms() {
+        finalChamber.platforms.forEach((platform, index) => {
+          const { x, y, w, h } = platform;
+          ctx.fillStyle = "rgba(0, 0, 0, .55)";
+          ctx.fillRect(x + 5, y + 8, w, h + 13);
+          const face = ctx.createLinearGradient(0, y, 0, y + h);
+          face.addColorStop(0, index === 0 ? "#574631" : "#635039");
+          face.addColorStop(1, "#292118");
+          ctx.fillStyle = face;
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = "#d0ad70";
+          ctx.fillRect(x, y, w, 3);
+          ctx.strokeStyle = "rgba(237, 204, 145, .43)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + .5, y + 3.5, w - 1, h - 4);
+          for (let seam = x + 32; seam < x + w - 18; seam += 62) {
+            ctx.strokeStyle = "rgba(23, 17, 12, .58)";
+            ctx.beginPath();
+            ctx.moveTo(seam, y + 7);
+            ctx.lineTo(seam - 4, y + h - 4);
+            ctx.stroke();
+          }
+        });
+      }
+
+      function drawFinalHeatMap() {
+        const mapWidth = heatMapCanvas.width;
+        const mapHeight = heatMapCanvas.height;
+        const room = { x: 14, y: 22, w: 292, h: 160 };
+        const mapX = x => room.x + x / width * room.w;
+        const mapY = y => room.y + y / height * room.h;
+
+        heatMapCtx.clearRect(0, 0, mapWidth, mapHeight);
+        heatMapCtx.fillStyle = "#22190f";
+        heatMapCtx.fillRect(0, 0, mapWidth, mapHeight);
+        heatMapCtx.strokeStyle = "rgba(225, 187, 122, .62)";
+        heatMapCtx.lineWidth = 2;
+        heatMapCtx.strokeRect(room.x, room.y, room.w, room.h);
+        finalChamber.platforms.forEach(platform => {
+          heatMapCtx.fillStyle = "rgba(181, 145, 88, .78)";
+          heatMapCtx.fillRect(
+            mapX(platform.x),
+            mapY(platform.y),
+            Math.max(2, platform.w / width * room.w),
+            Math.max(2, platform.h / height * room.h)
+          );
+        });
+        finalChamber.discoveredHeatSources.forEach(source => {
+          const x = mapX(source.x);
+          const y = mapY(source.y);
+          heatMapCtx.save();
+          heatMapCtx.translate(x, y);
+          heatMapCtx.shadowColor = "#ffd46e";
+          heatMapCtx.shadowBlur = 14;
+          heatMapCtx.fillStyle = "#ffe6a0";
+          heatMapCtx.beginPath();
+          heatMapCtx.moveTo(0, -7);
+          heatMapCtx.lineTo(3, -3);
+          heatMapCtx.lineTo(7, 0);
+          heatMapCtx.lineTo(3, 3);
+          heatMapCtx.lineTo(0, 7);
+          heatMapCtx.lineTo(-3, 3);
+          heatMapCtx.lineTo(-7, 0);
+          heatMapCtx.lineTo(-3, -3);
+          heatMapCtx.closePath();
+          heatMapCtx.fill();
+          heatMapCtx.restore();
+        });
+        heatMapCtx.fillStyle = "#a9e3df";
+        heatMapCtx.beginPath();
+        heatMapCtx.arc(
+          mapX(player.position.x + player.width / 2),
+          mapY(player.position.y + player.height / 2),
+          4,
+          0,
+          Math.PI * 2
+        );
+        heatMapCtx.fill();
+        mapCountLabel.textContent = `${finalChamber.score} / ${totalHeatSources}`;
       }
 
       function drawBackground() {
@@ -1291,6 +1508,7 @@
       function showLevelTwoVictory() {
         gameState = "level-2-victory";
         level3Unlocked = true;
+        finalChamberState = "unlocked";
         completionKicker.textContent = "Chamber mastered";
         completionTitle.textContent = "Level 2 Victory";
         completionMessage.textContent =
@@ -1306,18 +1524,74 @@
 
       function showLevelThreePreview() {
         if (!level3Unlocked) return;
-        gameState = "level-3-preview";
-        completionKicker.textContent = "Next chapter";
-        completionTitle.textContent = "Level 3 Unlocked";
-        completionMessage.textContent = "Level 3 is unlocked, but its chamber is not built yet.";
+        gameState = "final-chamber-unlocked";
+        completionKicker.textContent = "The final folio";
+        completionTitle.textContent = "Final Chamber Unlocked";
+        completionMessage.textContent = "Enter the ancient manuscript vault and awaken its three bolometers.";
         completionScoreLabel.textContent = "Level 2 score";
         completionScore.textContent =
           `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
-        completionInstructions.textContent = "All three mechanisms and heat sources are complete. Return to the Level 2 victory screen.";
-        nextLevelButton.textContent = "Back to Level 2";
+        completionInstructions.textContent = "The final chamber is a single-screen vault. Activate each sensor, then align its beam with the matching seal.";
+        nextLevelButton.textContent = "Enter Final Chamber";
       }
 
-      function movePlayer(dt) {
+      function startFinalChamber() {
+        if (!level3Unlocked || !["unlocked", "complete"].includes(finalChamberState)) return;
+        finalChamberState = "active";
+        gameState = "final-chamber";
+        selectedMechanismIndex = 0;
+        finalChamber.score = 0;
+        finalChamber.discoveredHeatSources.length = 0;
+        finalChamber.mechanisms.forEach(mechanism => {
+          mechanism.sensor.active = false;
+          mechanism.sensor.angle = 0;
+          mechanism.seal.found = false;
+          mechanism.seal.aligned = false;
+          mechanism.heatSource.temperature = 0;
+          mechanism.heatSource.discoveryTime = 0;
+          mechanism.aligned = false;
+          mechanism.activated = false;
+          mechanism.discovered = false;
+        });
+        player.position.x = safeResetPosition.x;
+        player.position.y = safeResetPosition.y;
+        player.velocity.x = 0;
+        player.velocity.y = 0;
+        player.grounded = true;
+        player.collisionTime = 0;
+        player.collisionType = "none";
+        player.protectionTime = 0;
+        player.inkHitTime = 0;
+        player.inWater = false;
+        player.submerged = false;
+        inkWarningItem.hidden = true;
+        environmentStatusItem.hidden = true;
+        scoreLabel.textContent = `00 / ${String(totalHeatSources).padStart(2, "0")}`;
+        mapCountLabel.textContent = `0 / ${totalHeatSources}`;
+        waterStatusLabel.textContent = "FINAL";
+        document.querySelector(".chapter").textContent = "Level 3 · Final Chamber";
+        document.querySelector(".objective").textContent =
+          "Activate sensor 1 with E, then align it with seal 1";
+        completionOverlay.hidden = true;
+      }
+
+      function completeFinalChamber() {
+        finalChamberState = "complete";
+        gameState = "final-chamber-complete";
+        completionKicker.textContent = "The final folio";
+        completionTitle.textContent = "Final Chamber Complete";
+        completionMessage.textContent =
+          "All three bolometers are activated and all hidden heat sources are revealed.";
+        completionScoreLabel.textContent = "MECHANISMS / SOURCES";
+        completionScore.textContent =
+          `${String(finalChamber.mechanisms.filter(mechanism => mechanism.activated).length).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(finalChamber.score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+        completionInstructions.textContent =
+          "The manuscript vault is illuminated. Replay the final chamber whenever you are ready.";
+        nextLevelButton.textContent = "Replay Final Chamber";
+        completionOverlay.hidden = false;
+      }
+
+      function movePlayer(dt, collisionSolids = solids) {
         let collided = false;
         let collisionType = "none";
         const wasGrounded = player.grounded;
@@ -1341,7 +1615,7 @@
         let nextX = previousX + horizontalMovement;
         let horizontalCollision = false;
         if (horizontalMovement !== 0) {
-          for (const solid of solids) {
+          for (const solid of collisionSolids) {
             const overlapsVertically =
               player.position.y < solid.y + solid.h &&
               player.position.y + player.height > solid.y;
@@ -1386,7 +1660,7 @@
         let nextY = previousY + verticalMovement;
         let verticalCollision = false;
         if (verticalMovement !== 0) {
-          for (const solid of solids) {
+          for (const solid of collisionSolids) {
             const overlapsHorizontally =
               player.position.x < solid.x + solid.w &&
               player.position.x + player.width > solid.x;
@@ -1442,7 +1716,80 @@
         else if (player.collisionTime === 0) player.collisionType = "none";
       }
 
+      function updateFinalChamber(dt) {
+        finalChamber.mechanisms.forEach((mechanism, index) => {
+          const { sensor, seal, heatSource } = mechanism;
+          if (index === selectedMechanismIndex) {
+            sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
+            mechanism.aligned = sensor.active && !mechanism.discovered &&
+              segmentIntersectsAabb(
+                sensor.x, sensor.y, mouse.x, mouse.y,
+                seal, sensor.beamWidth / 2
+              );
+          } else {
+            mechanism.aligned = false;
+          }
+          seal.aligned = mechanism.aligned;
+
+          if (mechanism.aligned && !mechanism.discovered) {
+            heatSource.temperature = Math.min(1, heatSource.temperature + dt / heatSource.scanDuration);
+          } else if (!mechanism.discovered) {
+            heatSource.temperature = Math.max(0, heatSource.temperature - dt * .7);
+          }
+          if (!mechanism.discovered && heatSource.temperature >= 1) {
+            mechanism.discovered = true;
+            heatSource.discoveryTime = 0;
+            finalChamber.discoveredHeatSources.push({
+              x: heatSource.x,
+              y: heatSource.y,
+              id: mechanism.id
+            });
+            finalChamber.score = finalChamber.discoveredHeatSources.length;
+            scoreLabel.textContent =
+              `${String(finalChamber.score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+            document.querySelector(".objective").textContent =
+              `Final heat source ${mechanism.id} discovered · ${finalChamber.score}/${totalHeatSources}`;
+            if (finalChamber.mechanisms.every(pair => pair.activated && pair.discovered)) {
+              completeFinalChamber();
+            }
+          }
+        });
+        if (gameState !== "final-chamber") return;
+
+        movePlayer(dt, finalChamber.platforms);
+        positionLabel.textContent =
+          `${String(Math.round(player.position.x)).padStart(3, "0")}, ${String(Math.round(player.position.y)).padStart(3, "0")}`;
+        if (player.grounded) {
+          movementLabel.textContent = Math.abs(player.velocity.x) > 10 ? "WALKING" : "GROUNDED";
+        } else if (player.velocity.y < 0) {
+          movementLabel.textContent = "RISING";
+        } else {
+          movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
+        }
+        const selectedMechanism = finalChamber.mechanisms[selectedMechanismIndex];
+        const { sensor, seal, heatSource } = selectedMechanism;
+        sensorStatusLabel.textContent =
+          `${selectedMechanism.id} ${sensor.active ? "ACTIVE" : "OFF"}`;
+        collisionStatusLabel.textContent = player.collisionTime > 0
+          ? player.collisionType === "landed"
+            ? "LANDED"
+            : "BLOCKED"
+          : "CLEAR";
+        alignmentStatusLabel.textContent = selectedMechanism.discovered
+          ? "FOUND"
+          : !sensor.active
+            ? "OFF"
+            : selectedMechanism.aligned
+              ? `HEAT ${Math.floor(heatSource.temperature * 100)}%`
+              : "SEEKING";
+        inkStatusLabel.textContent = "CLEAR";
+      }
+
       function update(dt) {
+        if (gameState === "final-chamber") {
+          updateFinalChamber(dt);
+          return;
+        }
         if (gameState !== "level-2") return;
         player.protectionTime = Math.max(0, player.protectionTime - dt);
         player.inkHitTime = Math.max(0, player.inkHitTime - dt);
@@ -1551,6 +1898,19 @@
       }
 
       function render() {
+        if (gameState === "final-chamber" || gameState === "final-chamber-complete") {
+          drawFinalBackground();
+          drawFinalPlatforms();
+          finalChamber.mechanisms.forEach((mechanism, index) => {
+            drawSensor(mechanism, index === selectedMechanismIndex);
+            drawSeal(mechanism);
+            drawHeatSource(mechanism);
+          });
+          drawAim();
+          drawPlayer();
+          drawFinalHeatMap();
+          return;
+        }
         drawBackground();
         drawPlatforms();
         drawObstacles();
@@ -1574,6 +1934,11 @@
         mechanisms.forEach(mechanism => {
           if (mechanism.discovered) mechanism.heatSource.discoveryTime += dt;
         });
+        if (gameState === "final-chamber" || gameState === "final-chamber-complete") {
+          finalChamber.mechanisms.forEach(mechanism => {
+            if (mechanism.discovered) mechanism.heatSource.discoveryTime += dt;
+          });
+        }
         update(dt);
         render();
         requestAnimationFrame(frame);
@@ -1602,18 +1967,21 @@
         if (["1", "2", "3"].includes(key) && !event.repeat) {
           selectedMechanismIndex = Number(key) - 1;
         }
-        if (key === "e") {
-          const mechanism = mechanisms[selectedMechanismIndex];
-          mechanism.sensor.active = true;
-          mechanism.activated = true;
-          document.querySelector(".objective").textContent =
-            `Sensor ${mechanism.id} activated · align with seal ${mechanism.id}`;
-        }
-        if (key === "q") {
-          const mechanism = mechanisms[selectedMechanismIndex];
-          mechanism.sensor.active = false;
-          document.querySelector(".objective").textContent =
-            `Sensor ${mechanism.id} off · press E to activate it`;
+        if ((key === "e" || key === "q") &&
+            (gameState === "level-2" || gameState === "final-chamber")) {
+          const currentMechanisms = gameState === "final-chamber"
+            ? finalChamber.mechanisms
+            : mechanisms;
+          const mechanism = currentMechanisms[selectedMechanismIndex];
+          mechanism.sensor.active = key === "e";
+          if (key === "e") {
+            mechanism.activated = true;
+            document.querySelector(".objective").textContent =
+              `Sensor ${mechanism.id} activated · align with seal ${mechanism.id}`;
+          } else {
+            document.querySelector(".objective").textContent =
+              `Sensor ${mechanism.id} off · press E to activate it`;
+          }
         }
         if (key === "f" && !event.repeat) interactWithLever();
       });
@@ -1623,8 +1991,10 @@
       nextLevelButton.addEventListener("click", () => {
         if (gameState === "level-2-victory" && level3Unlocked) {
           showLevelThreePreview();
-        } else if (gameState === "level-3-preview" && level3Unlocked) {
-          showLevelTwoVictory();
+        } else if (gameState === "final-chamber-unlocked" && level3Unlocked) {
+          startFinalChamber();
+        } else if (gameState === "final-chamber-complete" && level3Unlocked) {
+          startFinalChamber();
         }
       });
 
