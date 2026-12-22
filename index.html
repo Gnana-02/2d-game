@@ -158,7 +158,7 @@
           <span class="hud-value" id="position">000, 000</span>
         </div>
         <div class="hud-item">
-          <span class="hud-label">SEALS</span>
+          <span class="hud-label">SCORE</span>
           <span class="hud-value" id="score">00 / 01</span>
         </div>
         <div class="hud-item">
@@ -178,7 +178,7 @@
     </section>
     <footer class="hint">
       <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim &nbsp;·&nbsp; <strong>E</strong> on &nbsp; <strong>Q</strong> off</span>
-      <span class="objective">Find the lost seal</span>
+      <span class="objective">Aim the sensor at the parchment seal</span>
     </footer>
   </main>
   <script>
@@ -209,6 +209,15 @@
       };
       const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true, beamWidth: 18 };
       const seal = { x: 832, y: 472, w: 27, h: 31, found: false, aligned: false };
+      const heatSource = {
+        x: seal.x + seal.w / 2,
+        y: seal.y + seal.h / 2,
+        detected: false,
+        discovered: false,
+        temperature: 0,
+        scanDuration: .85,
+        discoveryTime: 0
+      };
       const platforms = [
         { x: 0, y: 548, w: 960, h: 52 },
         { x: 80, y: 455, w: 195, h: 22 },
@@ -273,6 +282,47 @@
         ctx.strokeStyle = "rgba(54, 43, 31, .75)";
         ctx.lineWidth = 3;
         ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawHeatSource() {
+        if (!heatSource.discovered) return;
+        const progress = Math.min(heatSource.discoveryTime / 1.4, 1);
+        const pulse = 1 + Math.sin(elapsed * 4) * .08;
+        const radius = (20 + progress * 24) * pulse;
+        const glow = ctx.createRadialGradient(heatSource.x, heatSource.y, 1, heatSource.x, heatSource.y, radius * 2.2);
+        glow.addColorStop(0, "rgba(255, 242, 190, .8)");
+        glow.addColorStop(.24, "rgba(255, 197, 82, .42)");
+        glow.addColorStop(1, "rgba(255, 158, 42, 0)");
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(heatSource.x, heatSource.y, radius * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (progress < 1) {
+          for (let ring = 0; ring < 3; ring++) {
+            const phase = (progress * 1.8 + ring / 3) % 1;
+            ctx.strokeStyle = `rgba(255, 220, 145, ${(1 - phase) * .72})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(heatSource.x, heatSource.y, 8 + phase * 64, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        ctx.translate(heatSource.x, heatSource.y);
+        ctx.rotate(elapsed * .8);
+        ctx.fillStyle = "rgba(255, 239, 190, .95)";
+        ctx.beginPath();
+        ctx.moveTo(0, -8 * pulse);
+        ctx.lineTo(6 * pulse, 0);
+        ctx.lineTo(0, 8 * pulse);
+        ctx.lineTo(-6 * pulse, 0);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
@@ -633,13 +683,26 @@
             sensor.x, sensor.y, mouse.x, mouse.y,
             seal, sensor.beamWidth / 2
           );
+        heatSource.detected = seal.aligned;
+        if (heatSource.detected && !heatSource.discovered) {
+          heatSource.temperature = Math.min(1, heatSource.temperature + dt / heatSource.scanDuration);
+        } else if (!heatSource.discovered) {
+          heatSource.temperature = Math.max(0, heatSource.temperature - dt * .7);
+        }
+        if (!heatSource.discovered && heatSource.temperature >= 1) {
+          heatSource.discovered = true;
+          heatSource.discoveryTime = 0;
+          score++;
+          scoreLabel.textContent = `${String(score).padStart(2, "0")} / 01`;
+          document.querySelector(".objective").textContent = "Hidden heat source discovered";
+        }
+        if (heatSource.discovered) heatSource.discoveryTime += dt;
+
         movePlayer(dt);
 
-        if (!seal.found && overlaps(playerBounds(), seal)) {
+        if (!seal.found && heatSource.discovered && overlaps(playerBounds(), seal)) {
           seal.found = true;
-          score = 1;
-          scoreLabel.textContent = `${String(score).padStart(2, "0")} / 01`;
-          document.querySelector(".objective").textContent = "Seal recovered";
+          document.querySelector(".objective").textContent = "Parchment seal recovered";
         }
         positionLabel.textContent =
           `${String(Math.round(player.position.x)).padStart(3, "0")}, ${String(Math.round(player.position.y)).padStart(3, "0")}`;
@@ -654,11 +717,13 @@
         sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
         alignmentStatusLabel.textContent = seal.found
           ? "RECOVERED"
-          : !sensor.active
-            ? "OFF"
-            : seal.aligned
-              ? "ALIGNED"
-              : "SEEKING";
+          : heatSource.discovered
+            ? "FOUND"
+            : !sensor.active
+              ? "OFF"
+              : heatSource.detected
+                ? `HEAT ${Math.floor(heatSource.temperature * 100)}%`
+                : "SEEKING";
       }
 
       function render() {
@@ -666,6 +731,7 @@
         drawPlatforms();
         drawSensor();
         drawSeal();
+        drawHeatSource();
         drawAim();
         drawPlayer();
       }
