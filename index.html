@@ -568,9 +568,10 @@
       ];
       const solids = platforms.concat(obstacles);
       const inkHazards = [
-        { position: { x: 132, y: 445 }, width: 24, height: 10, speed: 48, direction: 1, minX: 92, maxX: 239, opacity: 1, visible: true, visibilityState: "visible", visibilityTimer: 0, visibleDuration: 2.6, invisibleDuration: 2, fadeDuration: 1.2 },
-        { position: { x: 395, y: 375 }, width: 24, height: 10, speed: 56, direction: -1, minX: 342, maxX: 469, opacity: .45, visible: true, visibilityState: "fading-in", visibilityTimer: .54, visibleDuration: 3, invisibleDuration: 2.5, fadeDuration: 1.2 },
-        { position: { x: 648, y: 305 }, width: 24, height: 10, speed: 42, direction: 1, minX: 587, maxX: 724, opacity: 0, visible: false, visibilityState: "hidden", visibilityTimer: .9, visibleDuration: 2.8, invisibleDuration: 2.4, fadeDuration: 1.2 }
+        { position: { x: 132, y: 445 }, homeY: 445, movementPattern: "patrol", width: 24, height: 10, speed: 48, direction: 1, minX: 92, maxX: 239, phase: 0, opacity: 1, visible: true, visibilityState: "visible", visibilityTimer: 0, visibleDuration: 2.6, invisibleDuration: 2, fadeDuration: 1.2 },
+        { position: { x: 395, y: 375 }, homeX: 405.5, homeY: 375, rangeX: 51.5, rangeY: 8, frequency: 1.2, phase: .6, movementPattern: "weave", width: 24, height: 10, speed: 56, direction: -1, minX: 342, maxX: 469, opacity: .45, visible: true, visibilityState: "fading-in", visibilityTimer: .54, visibleDuration: 3, invisibleDuration: 2.5, fadeDuration: 1.2 },
+        { position: { x: 648, y: 305 }, homeX: 655, homeY: 305, rangeX: 42, rangeY: 13, frequency: 1.05, phase: 1.2, movementPattern: "orbit", width: 24, height: 10, speed: 42, direction: 1, minX: 587, maxX: 724, opacity: 0, visible: false, visibilityState: "hidden", visibilityTimer: .9, visibleDuration: 2.8, invisibleDuration: 2.4, fadeDuration: 1.2 },
+        { position: { x: 786, y: 485 }, homeY: 485, movementPattern: "patrol", width: 24, height: 10, speed: 68, direction: -1, minX: 730, maxX: 866, phase: 1.7, opacity: 1, visible: true, visibilityState: "visible", visibilityTimer: .8, visibleDuration: 2.2, invisibleDuration: 1.8, fadeDuration: .9 }
       ];
       const lowerPlatforms = platforms.filter(platform => platform.y >= 450 && platform.h < 40);
       let submergedPlatformCount = 0;
@@ -1201,13 +1202,25 @@
 
       function updateInkHazards(dt) {
         inkHazards.forEach(hazard => {
-          hazard.position.x += hazard.speed * hazard.direction * dt;
-          if (hazard.position.x <= hazard.minX) {
-            hazard.position.x = hazard.minX;
-            hazard.direction = 1;
-          } else if (hazard.position.x >= hazard.maxX) {
-            hazard.position.x = hazard.maxX;
-            hazard.direction = -1;
+          if (hazard.movementPattern === "patrol") {
+            hazard.position.x += hazard.speed * hazard.direction * dt;
+            if (hazard.position.x <= hazard.minX) {
+              hazard.position.x = hazard.minX;
+              hazard.direction = 1;
+            } else if (hazard.position.x >= hazard.maxX) {
+              hazard.position.x = hazard.maxX;
+              hazard.direction = -1;
+            }
+            hazard.position.y = hazard.homeY;
+          } else {
+            const phase = elapsed * hazard.frequency + hazard.phase;
+            if (hazard.movementPattern === "weave") {
+              hazard.position.x = hazard.homeX + Math.sin(phase) * hazard.rangeX;
+              hazard.position.y = hazard.homeY + Math.sin(phase * 1.7) * hazard.rangeY;
+            } else {
+              hazard.position.x = hazard.homeX + Math.cos(phase) * hazard.rangeX;
+              hazard.position.y = hazard.homeY + Math.sin(phase) * hazard.rangeY;
+            }
           }
           updateInkVisibility(hazard, dt);
         });
@@ -1246,11 +1259,42 @@
         }
       }
 
+      function inkHazardDistance(hazard) {
+        const playerCenterX = player.position.x + player.width / 2;
+        const playerCenterY = player.position.y + player.height / 2;
+        const hazardCenterX = hazard.position.x + hazard.width / 2;
+        const hazardCenterY = hazard.position.y + hazard.height / 2;
+        return Math.hypot(playerCenterX - hazardCenterX, playerCenterY - hazardCenterY);
+      }
+
+      function drawInkWarning(hazard, index, distance) {
+        const pulse = .5 + Math.sin(elapsed * 9 + index * 1.8) * .5;
+        const danger = distance < 72;
+        const centerX = hazard.position.x + hazard.width / 2;
+        const centerY = hazard.position.y + hazard.height / 2;
+        ctx.save();
+        ctx.globalAlpha = .48 + pulse * .32;
+        ctx.strokeStyle = danger ? "#ff705a" : "#e4bd70";
+        ctx.fillStyle = danger ? "#ff876b" : "#f2d18a";
+        ctx.shadowColor = danger ? "#ff503e" : "#ffca67";
+        ctx.shadowBlur = 10 + pulse * 8;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 14 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = "bold 12px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("!", centerX, hazard.position.y - 5 - pulse * 2);
+        ctx.restore();
+      }
+
       function drawInkHazards() {
         inkHazards.forEach((hazard, index) => {
+          const distance = inkHazardDistance(hazard);
+          if (distance < 150) drawInkWarning(hazard, index, distance);
           if (!hazard.visible || hazard.opacity <= 0) return;
           const x = hazard.position.x;
-          const y = hazard.position.y + Math.sin(elapsed * 5 + index) * 1.2;
+          const y = hazard.position.y;
           ctx.save();
           ctx.globalAlpha = hazard.opacity;
           ctx.shadowColor = "rgba(0, 0, 0, .9)";
@@ -2027,14 +2071,13 @@
             document.querySelector(".objective").textContent = "Parchment seal recovered";
           }
         });
-        const playerCenterX = player.position.x + player.width / 2;
-        const playerCenterY = player.position.y + player.height / 2;
-        const inkNearby = inkHazards.some(hazard => {
-          const hazardCenterX = hazard.position.x + hazard.width / 2;
-          const hazardCenterY = hazard.position.y + hazard.height / 2;
-          return Math.hypot(playerCenterX - hazardCenterX, playerCenterY - hazardCenterY) < 120;
-        });
-        inkStatusLabel.textContent = inkNearby ? "NEAR" : "CLEAR";
+        const nearestInkDistance = Math.min(...inkHazards.map(inkHazardDistance));
+        const inkNearby = nearestInkDistance < 150;
+        inkStatusLabel.textContent = nearestInkDistance < 72
+          ? "DANGER"
+          : inkNearby
+            ? "NEAR"
+            : "CLEAR";
         inkWarningItem.classList.toggle("ink-warning", inkNearby);
         positionLabel.textContent =
           `${String(Math.round(player.position.x)).padStart(3, "0")}, ${String(Math.round(player.position.y)).padStart(3, "0")}`;
