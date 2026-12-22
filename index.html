@@ -100,6 +100,85 @@
       pointer-events: none;
     }
 
+    .completion-overlay {
+      position: fixed;
+      z-index: 20;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      overflow-y: auto;
+      background: rgba(8, 7, 6, .82);
+      backdrop-filter: blur(3px);
+    }
+
+    .completion-overlay[hidden] { display: none; }
+
+    .completion-card {
+      width: min(460px, 100%);
+      padding: clamp(20px, 4vw, 34px);
+      border: 1px solid #9a7948;
+      background:
+        radial-gradient(ellipse at 50% 0, rgba(174, 126, 54, .16), transparent 68%),
+        #19140f;
+      box-shadow: 0 0 0 5px rgba(27, 21, 15, .9), 0 18px 60px #000c;
+      text-align: center;
+    }
+
+    .completion-card h2 {
+      margin: 0 0 12px;
+      color: #f0dfbd;
+      font-size: clamp(22px, 4vw, 32px);
+      font-weight: 400;
+      letter-spacing: .05em;
+    }
+
+    .completion-message,
+    .completion-instructions {
+      color: #b7a688;
+      font: 12px/1.7 "Courier New", monospace;
+    }
+
+    .completion-score {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 20px 0 14px;
+      padding: 12px 14px;
+      border-block: 1px solid rgba(194, 154, 91, .32);
+      color: #b7a688;
+      font: 11px "Courier New", monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .completion-score strong {
+      color: #ffe09a;
+      font-size: 15px;
+      font-weight: 400;
+    }
+
+    .completion-instructions { margin: 0 0 22px; }
+
+    .completion-button {
+      min-height: 42px;
+      padding: 0 20px;
+      border: 1px solid #d5ae6a;
+      background: linear-gradient(#8d6838, #5c4226);
+      color: #fff0cf;
+      cursor: pointer;
+      font: 11px "Courier New", monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .completion-button:hover,
+    .completion-button:focus-visible {
+      border-color: #ffe1a1;
+      background: linear-gradient(#a77e45, #74532d);
+      outline: none;
+    }
+
     .map-heading {
       display: flex;
       justify-content: space-between;
@@ -216,6 +295,19 @@
         <canvas id="heat-map" width="320" height="200" aria-hidden="true"></canvas>
       </div>
     </section>
+    <div class="completion-overlay" id="completion-overlay" hidden>
+      <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completion-title">
+        <p class="eyebrow" id="completion-kicker">Tutorial complete</p>
+        <h2 id="completion-title">Level 1 Complete</h2>
+        <p class="completion-message" id="completion-message">The hidden heat source has been discovered.</p>
+        <div class="completion-score">
+          <span id="completion-score-label">Heat sources discovered</span>
+          <strong id="completion-score">00 / 01</strong>
+        </div>
+        <p class="completion-instructions" id="completion-instructions">A / D move · W / Space jump · S fast-fall · Mouse aim · E activate sensor · Q deactivate sensor. Keep the beam on the parchment until it heats fully.</p>
+        <button class="completion-button" id="next-level-button" type="button">Proceed to Level 2</button>
+      </section>
+    </div>
     <footer class="hint">
       <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim &nbsp;·&nbsp; <strong>E</strong> on &nbsp; <strong>Q</strong> off</span>
       <span class="objective">Aim the sensor at the parchment seal</span>
@@ -234,6 +326,14 @@
       const heatMapCanvas = document.getElementById("heat-map");
       const heatMapCtx = heatMapCanvas.getContext("2d");
       const mapCountLabel = document.getElementById("map-count");
+      const completionOverlay = document.getElementById("completion-overlay");
+      const completionKicker = document.getElementById("completion-kicker");
+      const completionTitle = document.getElementById("completion-title");
+      const completionMessage = document.getElementById("completion-message");
+      const completionScoreLabel = document.getElementById("completion-score-label");
+      const completionScore = document.getElementById("completion-score");
+      const completionInstructions = document.getElementById("completion-instructions");
+      const nextLevelButton = document.getElementById("next-level-button");
       const width = canvas.width;
       const height = canvas.height;
       const keys = new Set();
@@ -280,6 +380,7 @@
       ];
       const solids = platforms.concat(obstacles);
       let score = 0;
+      let gameState = "level-1";
       let lastTime = 0;
       let elapsed = 0;
 
@@ -763,6 +864,32 @@
         return Math.max(value - amount, target);
       }
 
+      function showTutorialComplete() {
+        gameState = "level-1-complete";
+        completionKicker.textContent = "Tutorial complete";
+        completionTitle.textContent = "Level 1 Complete";
+        completionMessage.textContent = "The hidden heat source has been discovered.";
+        completionScoreLabel.textContent = "Heat sources discovered";
+        completionScore.textContent =
+          `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+        completionInstructions.textContent =
+          "A / D move · W / Space jump · S fast-fall · Mouse aim · E activate sensor · Q deactivate sensor. Keep the beam on the parchment until it heats fully.";
+        nextLevelButton.textContent = "Proceed to Level 2";
+        completionOverlay.hidden = false;
+      }
+
+      function showLevelTwoPlaceholder() {
+        gameState = "level-2-preview";
+        completionKicker.textContent = "Next chapter";
+        completionTitle.textContent = "Level 2";
+        completionMessage.textContent = "Level 2 is unlocked, but its chamber is not built yet.";
+        completionScoreLabel.textContent = "Level 1 score";
+        completionScore.textContent =
+          `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+        completionInstructions.textContent = "Return to the completed tutorial while the next chamber awaits.";
+        nextLevelButton.textContent = "Back to Level 1";
+      }
+
       function movePlayer(dt) {
         let collided = false;
         const wasGrounded = player.grounded;
@@ -872,6 +999,7 @@
       }
 
       function update(dt) {
+        if (gameState !== "level-1") return;
         sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
         seal.aligned = sensor.active && !seal.found &&
           segmentIntersectsAabb(
@@ -892,8 +1020,8 @@
           scoreLabel.textContent =
             `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
           document.querySelector(".objective").textContent = "Hidden heat source discovered";
+          showTutorialComplete();
         }
-        if (heatSource.discovered) heatSource.discoveryTime += dt;
 
         movePlayer(dt);
 
@@ -940,6 +1068,7 @@
         const dt = Math.min((time - lastTime) / 1000 || 0, 0.04);
         lastTime = time;
         elapsed += dt;
+        if (heatSource.discovered) heatSource.discoveryTime += dt;
         update(dt);
         render();
         requestAnimationFrame(frame);
@@ -971,6 +1100,13 @@
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
       canvas.addEventListener("pointermove", event => Object.assign(mouse, canvasPoint(event)));
+      nextLevelButton.addEventListener("click", () => {
+        if (gameState === "level-1-complete") {
+          showLevelTwoPlaceholder();
+        } else if (gameState === "level-2-preview") {
+          showTutorialComplete();
+        }
+      });
 
       render();
       requestAnimationFrame(frame);
