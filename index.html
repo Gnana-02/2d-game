@@ -355,8 +355,9 @@
       const mouse = { x: 480, y: 300 };
       const totalHeatSources = 1;
       const discoveredHeatSources = [];
+      const safeResetPosition = { x: 38, y: 514 };
       const player = {
-        position: { x: 38, y: 514 },
+        position: { x: safeResetPosition.x, y: safeResetPosition.y },
         velocity: { x: 0, y: 0 },
         width: 25,
         height: 34,
@@ -367,7 +368,9 @@
         jumpSpeed: 500,
         grounded: true,
         facing: 1,
-        collisionTime: 0
+        collisionTime: 0,
+        protectionTime: 0,
+        inkHitTime: 0
       };
       const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true, beamWidth: 18 };
       const seal = { x: 832, y: 472, w: 27, h: 31, found: false, aligned: false };
@@ -801,6 +804,17 @@
         ctx.save();
         ctx.translate(cx, cy);
 
+        if (player.protectionTime > 0) {
+          ctx.strokeStyle = `rgba(255, 213, 139, ${.42 + Math.sin(elapsed * 16) * .2})`;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = "#ffc65e";
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(0, 0, 23, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
         ctx.fillStyle = "rgba(0, 0, 0, .45)";
         ctx.beginPath();
         ctx.ellipse(0, 17, 16, 5, 0, 0, Math.PI * 2);
@@ -920,6 +934,27 @@
       function approach(value, target, amount) {
         if (value < target) return Math.min(value + amount, target);
         return Math.max(value - amount, target);
+      }
+
+      function checkInkHazardCollisions() {
+        if (player.protectionTime > 0) return;
+        const bounds = playerBounds();
+        const hit = inkHazards.some(hazard => overlaps(bounds, {
+          x: hazard.position.x,
+          y: hazard.position.y,
+          w: hazard.width,
+          h: hazard.height
+        }));
+        if (!hit) return;
+
+        player.position.x = safeResetPosition.x;
+        player.position.y = safeResetPosition.y;
+        player.velocity.x = 0;
+        player.velocity.y = 0;
+        player.grounded = true;
+        player.collisionTime = 0;
+        player.inkHitTime = 1;
+        player.protectionTime = 2.5;
       }
 
       function showTutorialComplete() {
@@ -1058,6 +1093,8 @@
 
       function update(dt) {
         if (gameState !== "level-1") return;
+        player.protectionTime = Math.max(0, player.protectionTime - dt);
+        player.inkHitTime = Math.max(0, player.inkHitTime - dt);
         updateInkHazards(dt);
         sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
         seal.aligned = sensor.active && !seal.found &&
@@ -1083,6 +1120,7 @@
         }
 
         movePlayer(dt);
+        checkInkHazardCollisions();
 
         if (!seal.found && heatSource.discovered && overlaps(playerBounds(), seal)) {
           seal.found = true;
@@ -1108,7 +1146,13 @@
           movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
         }
         sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
-        collisionStatusLabel.textContent = player.collisionTime > 0 ? "BLOCKED" : "CLEAR";
+        collisionStatusLabel.textContent = player.inkHitTime > 0
+          ? "INK HIT"
+          : player.protectionTime > 0
+            ? "PROTECTED"
+            : player.collisionTime > 0
+              ? "BLOCKED"
+              : "CLEAR";
         alignmentStatusLabel.textContent = seal.found
           ? "RECOVERED"
           : heatSource.discovered
