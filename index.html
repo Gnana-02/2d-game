@@ -133,7 +133,7 @@
 
     @media (max-width: 600px) {
       body { padding: 14px; }
-      .hud { top: 18px; left: 14px; gap: 4px; }
+      .hud { top: 18px; left: 14px; right: 14px; gap: 4px; flex-wrap: wrap; }
       .hud-item { min-width: 62px; padding-left: 6px; }
       .hud-label { font-size: 8px; }
       .hud-value { font-size: 10px; }
@@ -169,6 +169,10 @@
           <span class="hud-label">SENSOR</span>
           <span class="hud-value" id="sensor-status">ACTIVE</span>
         </div>
+        <div class="hud-item">
+          <span class="hud-label">ALIGNMENT</span>
+          <span class="hud-value" id="alignment-status">SEEKING</span>
+        </div>
       </div>
       <canvas id="scene" width="960" height="600" aria-label="Move with A and D, jump with W or Space, fast-fall with S, aim the radiant sensor with the mouse, press E to activate it and Q to deactivate it. Collect the parchment seal."></canvas>
     </section>
@@ -185,6 +189,7 @@
       const scoreLabel = document.getElementById("score");
       const movementLabel = document.getElementById("movement");
       const sensorStatusLabel = document.getElementById("sensor-status");
+      const alignmentStatusLabel = document.getElementById("alignment-status");
       const width = canvas.width;
       const height = canvas.height;
       const keys = new Set();
@@ -202,8 +207,8 @@
         grounded: true,
         facing: 1
       };
-      const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true };
-      const seal = { x: 832, y: 472, w: 27, h: 31, found: false };
+      const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true, beamWidth: 18 };
+      const seal = { x: 832, y: 472, w: 27, h: 31, found: false, aligned: false };
       const platforms = [
         { x: 0, y: 548, w: 960, h: 52 },
         { x: 80, y: 455, w: 195, h: 22 },
@@ -394,9 +399,19 @@
         if (seal.found) return;
         const x = seal.x, y = seal.y;
         ctx.save();
-        ctx.shadowColor = "rgba(231, 183, 97, .35)";
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = "#b99b68";
+        if (seal.aligned) {
+          const glow = ctx.createRadialGradient(x + 14, y + 15, 2, x + 14, y + 15, 47);
+          glow.addColorStop(0, "rgba(255, 215, 132, .62)");
+          glow.addColorStop(.4, "rgba(255, 184, 67, .24)");
+          glow.addColorStop(1, "rgba(255, 184, 67, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(x + 14, y + 15, 47, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.shadowColor = seal.aligned ? "rgba(255, 193, 78, .95)" : "rgba(231, 183, 97, .35)";
+        ctx.shadowBlur = seal.aligned ? 25 : 12;
+        ctx.fillStyle = seal.aligned ? "#f0d18b" : "#b99b68";
         ctx.beginPath();
         ctx.moveTo(x + 3, y + 2);
         ctx.lineTo(x + 24, y);
@@ -413,7 +428,7 @@
         ctx.fillRect(x + 6, y + 6, 15, 1);
         ctx.fillRect(x + 6, y + 10, 12, 1);
         ctx.fillRect(x + 6, y + 14, 14, 1);
-        ctx.fillStyle = "#782e20";
+        ctx.fillStyle = seal.aligned ? "#ffd46e" : "#782e20";
         ctx.beginPath();
         ctx.arc(x + 15, y + 21, 4, 0, Math.PI * 2);
         ctx.fill();
@@ -510,6 +525,32 @@
           a.y < b.y + b.h && a.y + a.h > b.y;
       }
 
+      function segmentIntersectsAabb(x1, y1, x2, y2, box, padding) {
+        const left = box.x - padding;
+        const right = box.x + box.w + padding;
+        const top = box.y - padding;
+        const bottom = box.y + box.h + padding;
+        const deltas = [x2 - x1, y2 - y1];
+        const origins = [x1, y1];
+        const mins = [left, top];
+        const maxes = [right, bottom];
+        let near = 0;
+        let far = 1;
+
+        for (let axis = 0; axis < 2; axis++) {
+          if (deltas[axis] === 0) {
+            if (origins[axis] < mins[axis] || origins[axis] > maxes[axis]) return false;
+            continue;
+          }
+          const first = (mins[axis] - origins[axis]) / deltas[axis];
+          const second = (maxes[axis] - origins[axis]) / deltas[axis];
+          near = Math.max(near, Math.min(first, second));
+          far = Math.min(far, Math.max(first, second));
+          if (near > far) return false;
+        }
+        return true;
+      }
+
       function playerBounds() {
         return {
           x: player.position.x,
@@ -587,6 +628,11 @@
 
       function update(dt) {
         sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
+        seal.aligned = sensor.active && !seal.found &&
+          segmentIntersectsAabb(
+            sensor.x, sensor.y, mouse.x, mouse.y,
+            seal, sensor.beamWidth / 2
+          );
         movePlayer(dt);
 
         if (!seal.found && overlaps(playerBounds(), seal)) {
@@ -606,6 +652,13 @@
           movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
         }
         sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
+        alignmentStatusLabel.textContent = seal.found
+          ? "RECOVERED"
+          : !sensor.active
+            ? "OFF"
+            : seal.aligned
+              ? "ALIGNED"
+              : "SEEKING";
       }
 
       function render() {
