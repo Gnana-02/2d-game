@@ -232,6 +232,14 @@
       text-shadow: 0 0 7px rgba(255, 212, 110, .7);
     }
 
+    #lever-sequence-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: 0 0 4px;
+      border: 1px solid rgba(173, 139, 85, .3);
+    }
+
     .hud {
       position: absolute;
       z-index: 1;
@@ -377,16 +385,20 @@
           <span class="lever-readout">
             <span id="player-water-status">DRY</span>
             <span id="lower-lever-status">L OFF</span>
+            <span id="middle-lever-status">M OFF</span>
             <span id="upper-lever-status">U OFF</span>
           </span>
         </div>
       </div>
-      <canvas id="scene" width="960" height="600" aria-label="Select sensor 1, 2, or 3. Aim it with the mouse, press E to activate and Q to deactivate, and keep its beam on the matching parchment seal. Move with A and D, jump with W or Space, fast-fall with S, and press F near a lever."></canvas>
+      <canvas id="scene" width="960" height="600" aria-label="Select sensor 1, 2, or 3. Aim it with the mouse, press E to activate and Q to deactivate, and keep its beam on the matching parchment seal. Move with A and D, jump with W or Space, fast-fall with S, and press F near each lever in manuscript order before water submerges it."></canvas>
       <div class="heat-map" role="group" aria-label="Heat map and bolometer mechanism status">
         <div class="map-heading"><span>HEAT MAP</span><span id="water-status">WATER LOW</span><span id="map-count">0 / 3</span></div>
         <div class="water-readout" id="water-readout">
           <span id="water-height">HEIGHT 052</span>
           <span class="rise-countdown" id="rise-countdown">RISE IN 08s</span>
+        </div>
+        <div class="lever-order" role="img" aria-label="Correct lever order: waves, sun, crescent">
+          <canvas id="lever-sequence-canvas" width="320" height="58" aria-hidden="true"></canvas>
         </div>
         <canvas id="heat-map" width="320" height="200" aria-hidden="true"></canvas>
         <div class="mechanism-indicators" aria-live="polite">
@@ -410,7 +422,7 @@
       </section>
     </div>
     <footer class="hint">
-      <span><strong>1–3</strong> &nbsp; select sensor &nbsp;·&nbsp; <strong>Mouse</strong> &nbsp; aim &nbsp;·&nbsp; <strong>E / Q</strong> &nbsp; sensor on/off &nbsp;·&nbsp; <strong>F</strong> &nbsp; lever &nbsp;·&nbsp; <strong>A / D</strong> move &nbsp;·&nbsp; <strong>W / Space</strong> jump &nbsp;·&nbsp; <strong>S</strong> fast-fall</span>
+      <span><strong>1–3</strong> &nbsp; select sensor &nbsp;·&nbsp; <strong>Mouse</strong> &nbsp; aim &nbsp;·&nbsp; <strong>E / Q</strong> &nbsp; sensor on/off &nbsp;·&nbsp; <strong>F</strong> &nbsp; levers in sigil order &nbsp;·&nbsp; <strong>A / D</strong> move &nbsp;·&nbsp; <strong>W / Space</strong> jump &nbsp;·&nbsp; <strong>S</strong> fast-fall</span>
       <span class="objective">Activate sensor 1 with E, then align it with seal 1</span>
     </footer>
   </main>
@@ -435,6 +447,9 @@
       const mapCountLabel = document.getElementById("map-count");
       const waterReadout = document.getElementById("water-readout");
       const waterHeightLabel = document.getElementById("water-height");
+      const leverSequenceCanvas = document.getElementById("lever-sequence-canvas");
+      const leverSequenceCtx = leverSequenceCanvas.getContext("2d");
+      const leverOrderReadout = document.querySelector(".lever-order");
       const riseCountdownLabel = document.getElementById("rise-countdown");
       const mechanismIndicatorLabels = [
         document.getElementById("mechanism-1-indicator"),
@@ -556,11 +571,17 @@
         { x: 120, y: 255, w: 150, h: 18 }
       ];
       const levers = [
-        { id: "lower", position: { x: 752, y: 471 }, width: 14, height: 24, active: false, platform: platforms[4] },
-        { id: "upper", position: { x: 96, y: 431 }, width: 14, height: 24, active: false, platform: platforms[1] }
+        { id: "lower", label: "lower", sigil: "waves", position: { x: 752, y: 471 }, width: 14, height: 24, active: false, platform: platforms[4] },
+        { id: "middle", label: "middle", sigil: "sun", position: { x: 96, y: 431 }, width: 14, height: 24, active: false, platform: platforms[1] },
+        { id: "upper", label: "upper", sigil: "crescent", position: { x: 450, y: 361 }, width: 14, height: 24, active: false, platform: platforms[2] }
       ];
       const lowerLever = levers[0];
-      const upperLever = levers[1];
+      const middleLever = levers[1];
+      const upperLever = levers[2];
+      const leverSequence = [lowerLever, middleLever, upperLever];
+      let leverSequenceProgress = 0;
+      const objectiveLabel = document.querySelector(".objective");
+      const middleLeverStatusLabel = document.getElementById("middle-lever-status");
       const obstacles = [
         { x: 320, y: 492, w: 42, h: 56 },
         { x: 530, y: 486, w: 46, h: 62 },
@@ -573,7 +594,7 @@
         { position: { x: 648, y: 305 }, homeX: 655, homeY: 305, rangeX: 42, rangeY: 13, frequency: 1.05, phase: 1.2, movementPattern: "orbit", width: 24, height: 10, speed: 42, direction: 1, minX: 587, maxX: 724, opacity: 0, visible: false, visibilityState: "hidden", visibilityTimer: .9, visibleDuration: 2.8, invisibleDuration: 2.4, fadeDuration: 1.2 },
         { position: { x: 786, y: 485 }, homeY: 485, movementPattern: "patrol", width: 24, height: 10, speed: 68, direction: -1, minX: 730, maxX: 866, phase: 1.7, opacity: 1, visible: true, visibilityState: "visible", visibilityTimer: .8, visibleDuration: 2.2, invisibleDuration: 1.8, fadeDuration: .9 }
       ];
-      const lowerPlatforms = platforms.filter(platform => platform.y >= 450 && platform.h < 40);
+      const waterPlatforms = platforms.filter(platform => platform.h < 40);
       let submergedPlatformCount = 0;
       let waterLevel = 52;
       let waterTargetLevel = 52;
@@ -1043,7 +1064,7 @@
 
         const surfaceY = height - waterLevel;
         submergedPlatformCount = 0;
-        lowerPlatforms.forEach(platform => {
+        waterPlatforms.forEach(platform => {
           platform.submerged = surfaceY < platform.y + platform.h;
           if (platform.submerged) submergedPlatformCount++;
         });
@@ -1140,7 +1161,89 @@
         });
       }
 
+      function drawLeverSigil(sigil, x, y, size, color, targetCtx = ctx) {
+        targetCtx.save();
+        targetCtx.strokeStyle = color;
+        targetCtx.fillStyle = color;
+        targetCtx.lineWidth = 1.5;
+        targetCtx.lineCap = "round";
+        if (sigil === "waves") {
+          for (let wave = 0; wave < 3; wave++) {
+            const waveY = y + (wave - 1) * size * .55;
+            targetCtx.beginPath();
+            targetCtx.moveTo(x - size, waveY);
+            targetCtx.quadraticCurveTo(x - size * .45, waveY - size * .45, x, waveY);
+            targetCtx.quadraticCurveTo(x + size * .45, waveY + size * .45, x + size, waveY);
+            targetCtx.stroke();
+          }
+        } else if (sigil === "sun") {
+          targetCtx.beginPath();
+          targetCtx.arc(x, y, size * .48, 0, Math.PI * 2);
+          targetCtx.stroke();
+          for (let ray = 0; ray < 8; ray++) {
+            const angle = ray * Math.PI / 4;
+            targetCtx.beginPath();
+            targetCtx.moveTo(x + Math.cos(angle) * size * .7, y + Math.sin(angle) * size * .7);
+            targetCtx.lineTo(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+            targetCtx.stroke();
+          }
+        } else {
+          targetCtx.beginPath();
+          targetCtx.arc(x, y, size * .85, Math.PI * .32, Math.PI * 1.68);
+          targetCtx.stroke();
+          targetCtx.beginPath();
+          targetCtx.arc(x + size * .48, y - size * .28, size * .68, Math.PI * .48, Math.PI * 1.52, true);
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+      }
+
+      function drawManuscriptLeverSequence() {
+        const panelWidth = leverSequenceCanvas.width;
+        const panelHeight = leverSequenceCanvas.height;
+        leverSequenceCtx.clearRect(0, 0, panelWidth, panelHeight);
+        leverSequenceCtx.save();
+        leverSequenceCtx.fillStyle = "rgba(35, 25, 16, .62)";
+        leverSequenceCtx.fillRect(0, 0, panelWidth, panelHeight);
+        leverSequenceCtx.strokeStyle = "rgba(198, 159, 99, .54)";
+        leverSequenceCtx.lineWidth = 1;
+        leverSequenceCtx.strokeRect(.5, .5, panelWidth - 1, panelHeight - 1);
+        leverSequenceCtx.fillStyle = "#d1b582";
+        leverSequenceCtx.font = "10px 'Courier New', monospace";
+        leverSequenceCtx.textAlign = "left";
+        leverSequenceCtx.fillText("MANUSCRIPT · LEVER RITE", 8, 13);
+
+        leverSequence.forEach((lever, index) => {
+          const centerX = 52 + index * 108;
+          const centerY = 33;
+          const color = lever.active
+            ? "#f5d28b"
+            : index === leverSequenceProgress
+              ? "#ead7ab"
+              : "rgba(195, 164, 112, .48)";
+          drawLeverSigil(lever.sigil, centerX, centerY, 8, color, leverSequenceCtx);
+          leverSequenceCtx.fillStyle = color;
+          leverSequenceCtx.font = "9px 'Courier New', monospace";
+          leverSequenceCtx.textAlign = "center";
+          leverSequenceCtx.fillText(["I", "II", "III"][index], centerX, 53);
+          if (index < leverSequence.length - 1) {
+            const arrowX = centerX + 30;
+            leverSequenceCtx.strokeStyle = "rgba(205, 174, 122, .76)";
+            leverSequenceCtx.lineWidth = 1;
+            leverSequenceCtx.beginPath();
+            leverSequenceCtx.moveTo(arrowX, centerY);
+            leverSequenceCtx.lineTo(arrowX + 15, centerY);
+            leverSequenceCtx.lineTo(arrowX + 12, centerY - 3);
+            leverSequenceCtx.moveTo(arrowX + 15, centerY);
+            leverSequenceCtx.lineTo(arrowX + 12, centerY + 3);
+            leverSequenceCtx.stroke();
+          }
+        });
+        leverSequenceCtx.restore();
+      }
+
       function drawLevers() {
+        drawManuscriptLeverSequence();
         levers.forEach(lever => {
           const x = lever.position.x;
           const y = lever.position.y;
@@ -1185,6 +1288,12 @@
           ctx.beginPath();
           ctx.arc(tipX, tipY, 4, 0, Math.PI * 2);
           ctx.fill();
+          const sigilColor = lever.active
+            ? "#ffe39b"
+            : submerged
+              ? "#85cfd0"
+              : "#c5a873";
+          drawLeverSigil(lever.sigil, pivotX, y - 9, 6, sigilColor);
           if (submerged) {
             ctx.shadowBlur = 0;
             ctx.strokeStyle = "rgba(176, 236, 228, .78)";
@@ -1718,11 +1827,22 @@
           .sort((a, b) => a.distance - b.distance)[0];
 
         if (!nearest) return;
-        if (nearest.lever === lowerLever && lowerLever.platform.submerged) {
-          document.querySelector(".objective").textContent = "The lower lever is submerged";
+        const lever = nearest.lever;
+        if (lever.active) return;
+        if (lever.platform.submerged) {
+          objectiveLabel.textContent = `The ${lever.label} lever is submerged`;
           return;
         }
-        nearest.lever.active = !nearest.lever.active;
+        const expectedLever = leverSequence[leverSequenceProgress];
+        if (lever !== expectedLever) {
+          objectiveLabel.textContent = `Wrong order · activate the ${expectedLever.label} lever next`;
+          return;
+        }
+        lever.active = true;
+        leverSequenceProgress++;
+        objectiveLabel.textContent = leverSequenceProgress === leverSequence.length
+          ? "The three manuscript levers are set"
+          : `Lever ${leverSequenceProgress} set · follow the next manuscript sigil`;
       }
 
       function showLevelTwoVictory() {
@@ -1791,6 +1911,7 @@
         mapCountLabel.textContent = `0 / ${totalHeatSources}`;
         waterStatusLabel.textContent = "FINAL";
         waterReadout.hidden = true;
+        leverOrderReadout.hidden = true;
         document.querySelector(".chapter").textContent = "Level 3 · Final Chamber";
         document.querySelector(".objective").textContent =
           "Activate sensor 1 with E, then align it with seal 1";
@@ -2092,12 +2213,21 @@
         const selectedMechanism = mechanisms[selectedMechanismIndex];
         const { sensor, seal, heatSource } = selectedMechanism;
         sensorStatusLabel.textContent = `${selectedMechanism.id} ${sensor.active ? "ACTIVE" : "OFF"}`;
-        lowerLeverStatusLabel.textContent = lowerLever.platform.submerged
-          ? "L WET"
-          : lowerLever.active
-            ? "L ON"
+        lowerLeverStatusLabel.textContent = lowerLever.active
+          ? "L ON"
+          : lowerLever.platform.submerged
+            ? "L WET"
             : "L OFF";
-        upperLeverStatusLabel.textContent = upperLever.active ? "U ON" : "U OFF";
+        middleLeverStatusLabel.textContent = middleLever.active
+          ? "M ON"
+          : middleLever.platform.submerged
+            ? "M WET"
+            : "M OFF";
+        upperLeverStatusLabel.textContent = upperLever.active
+          ? "U ON"
+          : upperLever.platform.submerged
+            ? "U WET"
+            : "U OFF";
         collisionStatusLabel.textContent = player.inkHitTime > 0
           ? "INK HIT"
           : player.protectionTime > 0
