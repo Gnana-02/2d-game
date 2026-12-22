@@ -602,6 +602,16 @@
       const waterRiseInterval = 8;
       const waterRiseAmount = 42;
       const waterRiseSpeed = 34;
+      const finalManuscriptSeal = {
+        x: 480,
+        y: 209,
+        state: "sealed",
+        animationTime: 0,
+        illumination: 0,
+        artworkProgress: 0,
+        exitUnlocked: false
+      };
+      const finalSealAnimationDuration = 3.2;
       let score = 0;
       let gameState = "level-2";
       let finalChamberState = "locked";
@@ -1001,6 +1011,160 @@
         ctx.font = "12px Georgia";
         ctx.textAlign = "center";
         ctx.fillText("✦", 480, 214);
+        ctx.restore();
+      }
+
+      function drawFinalManuscriptArtwork() {
+        const reveal = finalManuscriptSeal.artworkProgress;
+        if (reveal <= 0) return;
+        const { x, y } = finalManuscriptSeal;
+        ctx.save();
+        ctx.globalAlpha = reveal;
+        ctx.beginPath();
+        ctx.rect(x - 86, y - 51, 172 * reveal, 102);
+        ctx.clip();
+
+        const parchment = ctx.createLinearGradient(x, y - 40, x, y + 42);
+        parchment.addColorStop(0, "#e5c986");
+        parchment.addColorStop(.52, "#b9965a");
+        parchment.addColorStop(1, "#76572f");
+        ctx.fillStyle = "rgba(10, 7, 4, .68)";
+        ctx.fillRect(x - 82, y - 43, 164, 86);
+        ctx.fillStyle = parchment;
+        ctx.fillRect(x - 78, y - 39, 156, 78);
+        ctx.strokeStyle = "rgba(255, 227, 158, .88)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 74, y - 35, 148, 70);
+
+        ctx.fillStyle = "rgba(56, 37, 19, .45)";
+        ctx.beginPath();
+        ctx.moveTo(x, y - 30);
+        ctx.quadraticCurveTo(x - 34, y - 34, x - 68, y - 28);
+        ctx.lineTo(x - 68, y + 27);
+        ctx.quadraticCurveTo(x - 34, y + 19, x, y + 30);
+        ctx.quadraticCurveTo(x + 34, y + 19, x + 68, y + 27);
+        ctx.lineTo(x + 68, y - 28);
+        ctx.quadraticCurveTo(x + 34, y - 34, x, y - 30);
+        ctx.fill();
+        ctx.strokeStyle = "#573a1d";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 29);
+        ctx.quadraticCurveTo(x - 35, y - 34, x - 68, y - 28);
+        ctx.lineTo(x - 68, y + 27);
+        ctx.quadraticCurveTo(x - 34, y + 19, x, y + 30);
+        ctx.quadraticCurveTo(x + 34, y + 19, x + 68, y + 27);
+        ctx.lineTo(x + 68, y - 28);
+        ctx.quadraticCurveTo(x + 34, y - 34, x, y - 29);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y - 29);
+        ctx.lineTo(x, y + 29);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(68, 43, 22, .72)";
+        ctx.lineWidth = 1;
+        for (let line = 0; line < 4; line++) {
+          const lineY = y - 16 + line * 10;
+          ctx.beginPath();
+          ctx.moveTo(x - 60, lineY);
+          ctx.lineTo(x - 24 - (line % 2) * 5, lineY);
+          ctx.moveTo(x + 24, lineY);
+          ctx.lineTo(x + 60 - (line % 2) * 4, lineY);
+          ctx.stroke();
+        }
+        drawLeverSigil("sun", x - 43, y + 15, 9, "#704c24");
+        drawLeverSigil("crescent", x + 43, y + 15, 9, "#704c24");
+        ctx.restore();
+      }
+
+      function drawFinalManuscriptSeal() {
+        const { x, y } = finalManuscriptSeal;
+        const illumination = finalManuscriptSeal.illumination;
+        if (illumination > 0) {
+          const pulse = .8 + Math.sin(elapsed * 7) * .2;
+          const radius = 54 + illumination * 205;
+          const glow = ctx.createRadialGradient(x, y, 4, x, y, radius);
+          glow.addColorStop(0, `rgba(255, 239, 177, ${.62 * pulse * illumination})`);
+          glow.addColorStop(.35, `rgba(255, 193, 72, ${.24 * pulse * illumination})`);
+          glow.addColorStop(1, "rgba(255, 166, 42, 0)");
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 224, 142, ${.5 * pulse * illumination})`;
+          ctx.lineWidth = 2;
+          for (let ray = 0; ray < 16; ray++) {
+            const angle = ray * Math.PI / 8 + elapsed * .12;
+            const start = 46 + illumination * 18;
+            const end = radius * (.72 + (ray % 3) * .06);
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(angle) * start, y + Math.sin(angle) * start);
+            ctx.lineTo(x + Math.cos(angle) * end, y + Math.sin(angle) * end);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const sealOpacity = 1 - illumination;
+        if (sealOpacity <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = sealOpacity;
+        ctx.shadowColor = "#e5a944";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#742c1d";
+        ctx.strokeStyle = "#f0ca7c";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        drawLeverSigil("sun", x, y, 8, "#ffe1a0");
+        ctx.restore();
+      }
+
+      function drawFinalExit() {
+        const x = 891, y = 374, w = 53, h = 174;
+        ctx.save();
+        ctx.fillStyle = "rgba(7, 6, 5, .82)";
+        ctx.beginPath();
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x, y + 36);
+        ctx.arc(x + w / 2, y + 36, w / 2, Math.PI, 0);
+        ctx.lineTo(x + w, y + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = finalManuscriptSeal.exitUnlocked
+          ? "rgba(255, 219, 133, .95)"
+          : "rgba(174, 136, 81, .55)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        if (finalManuscriptSeal.exitUnlocked) {
+          const light = ctx.createLinearGradient(x, y, x + w, y + h);
+          light.addColorStop(0, "rgba(255, 229, 160, .08)");
+          light.addColorStop(.5, "rgba(255, 197, 89, .74)");
+          light.addColorStop(1, "rgba(255, 229, 160, .12)");
+          ctx.fillStyle = light;
+          ctx.fill();
+          ctx.shadowColor = "#ffc85e";
+          ctx.shadowBlur = 28;
+          ctx.fillStyle = "#fff0bd";
+          ctx.font = "10px 'Courier New', monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("EXIT OPEN", x + w / 2, y - 8);
+        } else {
+          ctx.fillStyle = "rgba(118, 83, 43, .48)";
+          ctx.fillRect(x + 7, y + 45, w - 14, h - 45);
+          ctx.strokeStyle = "rgba(199, 157, 89, .42)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 13, y + 54, w - 26, h - 65);
+          ctx.fillStyle = "#c29b5d";
+          ctx.beginPath();
+          ctx.arc(x + w / 2, y + 94, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -1855,8 +2019,7 @@
         mechanism.sensor.active = false;
         leverSequenceProgress++;
         if (leverSequenceProgress === leverSequence.length) {
-          objectiveLabel.textContent = "All three sensor, seal, heat, and lever steps are complete";
-          showLevelTwoVictory();
+          beginFinalSealReveal();
           return;
         }
         selectedMechanismIndex = leverSequenceProgress;
@@ -1865,20 +2028,42 @@
           `Step ${leverSequenceProgress + 1}: activate sensor ${nextMechanism.id}, align seal ${nextMechanism.id}`;
       }
 
+      function beginFinalSealReveal() {
+        if (finalManuscriptSeal.state !== "sealed") return;
+        gameState = "level-2-illumination";
+        finalManuscriptSeal.state = "illuminating";
+        finalManuscriptSeal.animationTime = 0;
+        objectiveLabel.textContent = "The final manuscript seal awakens";
+      }
+
+      function updateFinalSealReveal(dt) {
+        finalManuscriptSeal.animationTime += dt;
+        const progress = Math.min(1, finalManuscriptSeal.animationTime / finalSealAnimationDuration);
+        finalManuscriptSeal.illumination = progress * progress * (3 - 2 * progress);
+        finalManuscriptSeal.artworkProgress = Math.max(0, Math.min(1, (progress - .12) / .88));
+        if (progress < 1) return;
+
+        finalManuscriptSeal.state = "revealed";
+        finalManuscriptSeal.exitUnlocked = true;
+        objectiveLabel.textContent = "The complete manuscript is restored · the final exit is open";
+        showLevelTwoVictory();
+      }
+
       function showLevelTwoVictory() {
+        if (!finalManuscriptSeal.exitUnlocked) return;
         gameState = "level-2-victory";
         level3Unlocked = true;
         finalChamberState = "unlocked";
-        completionKicker.textContent = "Chamber mastered";
-        completionTitle.textContent = "Level 2 Victory";
+        completionKicker.textContent = "The final folio";
+        completionTitle.textContent = "Manuscript Revealed";
         completionMessage.textContent =
-          "All three sensor, seal, heat-source, and control-lever steps were completed in order.";
+          "The final seal is illuminated, the complete manuscript is restored, and the final chamber exit is unlocked.";
         completionScoreLabel.textContent = "SENSORS / SOURCES / LEVERS";
         completionScore.textContent =
-          `${String(mechanisms.filter(mechanism => mechanism.activated).length).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
+          `${String(mechanisms.filter(mechanism => mechanism.activated).length).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(levers.filter(lever => lever.active).length).padStart(2, "0")} / ${String(leverSequence.length).padStart(2, "0")}`;
         completionInstructions.textContent =
-          "Victory condition met: complete the sensor-to-seal scans and set each manuscript lever in sequence.";
-        nextLevelButton.textContent = "Proceed to Level 3";
+          "All three mechanisms were completed in sequence. Continue through the open exit to enter the final chamber.";
+        nextLevelButton.textContent = "Proceed Through Exit";
         completionOverlay.hidden = false;
       }
 
@@ -2149,6 +2334,10 @@
       }
 
       function update(dt) {
+        if (gameState === "level-2-illumination") {
+          updateFinalSealReveal(dt);
+          return;
+        }
         if (gameState === "final-chamber") {
           updateFinalChamber(dt);
           return;
@@ -2286,6 +2475,9 @@
           return;
         }
         drawBackground();
+        drawFinalManuscriptArtwork();
+        drawFinalManuscriptSeal();
+        drawFinalExit();
         drawPlatforms();
         drawObstacles();
         drawInkHazards();
