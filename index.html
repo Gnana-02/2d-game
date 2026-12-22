@@ -358,7 +358,7 @@
         <h2 id="completion-title">Level 2 Victory</h2>
         <p class="completion-message" id="completion-message">Activate all three bolometer mechanisms and discover all hidden heat sources.</p>
         <div class="completion-score">
-          <span id="completion-score-label">Bolometers / heat</span>
+          <span id="completion-score-label">ACTIVE / FOUND</span>
           <strong id="completion-score">00 / 03</strong>
         </div>
         <p class="completion-instructions" id="completion-instructions">Select each sensor, press E to activate it, then keep its beam on the matching seal until its heat source is discovered.</p>
@@ -1295,7 +1295,7 @@
         completionTitle.textContent = "Level 2 Victory";
         completionMessage.textContent =
           "All three bolometer mechanisms are activated and every hidden heat source is discovered.";
-        completionScoreLabel.textContent = "Bolometers / heat";
+        completionScoreLabel.textContent = "ACTIVE / FOUND";
         completionScore.textContent =
           `${String(mechanisms.filter(mechanism => mechanism.activated).length).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")} · ${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
         completionInstructions.textContent =
