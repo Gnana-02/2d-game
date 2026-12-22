@@ -133,7 +133,7 @@
 
     @media (max-width: 600px) {
       body { padding: 14px; }
-      .hud { top: 18px; left: 18px; gap: 9px; }
+      .hud { top: 18px; left: 14px; gap: 4px; }
       .hud-item { min-width: 62px; padding-left: 6px; }
       .hud-label { font-size: 8px; }
       .hud-value { font-size: 10px; }
@@ -165,11 +165,15 @@
           <span class="hud-label">MOVEMENT</span>
           <span class="hud-value" id="movement">GROUNDED</span>
         </div>
+        <div class="hud-item">
+          <span class="hud-label">SENSOR</span>
+          <span class="hud-value" id="sensor-status">ACTIVE</span>
+        </div>
       </div>
-      <canvas id="scene" width="960" height="600" aria-label="Move left and right with A and D, jump with W or Space, fast-fall with S, and aim with the mouse. Collect the parchment seal."></canvas>
+      <canvas id="scene" width="960" height="600" aria-label="Move with A and D, jump with W or Space, fast-fall with S, aim the radiant sensor with the mouse, press E to activate it and Q to deactivate it. Collect the parchment seal."></canvas>
     </section>
     <footer class="hint">
-      <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim</span>
+      <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim &nbsp;·&nbsp; <strong>E</strong> on &nbsp; <strong>Q</strong> off</span>
       <span class="objective">Find the lost seal</span>
     </footer>
   </main>
@@ -180,6 +184,7 @@
       const positionLabel = document.getElementById("position");
       const scoreLabel = document.getElementById("score");
       const movementLabel = document.getElementById("movement");
+      const sensorStatusLabel = document.getElementById("sensor-status");
       const width = canvas.width;
       const height = canvas.height;
       const keys = new Set();
@@ -197,7 +202,7 @@
         grounded: true,
         facing: 1
       };
-      const sensor = { x: 738, y: 155, r: 12 };
+      const sensor = { x: 738, y: 155, r: 12, angle: 0, active: true };
       const seal = { x: 832, y: 472, w: 27, h: 31, found: false };
       const platforms = [
         { x: 0, y: 548, w: 960, h: 52 },
@@ -321,23 +326,60 @@
 
       function drawSensor() {
         const pulse = 1 + Math.sin(elapsed * 2.4) * .09;
+        if (sensor.active) {
+          const endX = mouse.x;
+          const endY = mouse.y;
+          const beam = ctx.createLinearGradient(sensor.x, sensor.y, endX, endY);
+          beam.addColorStop(0, "rgba(255, 232, 179, .48)");
+          beam.addColorStop(.45, "rgba(255, 196, 89, .22)");
+          beam.addColorStop(1, "rgba(255, 196, 89, .04)");
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.lineCap = "round";
+          ctx.strokeStyle = beam;
+          ctx.lineWidth = 18;
+          ctx.shadowColor = "#ffc65e";
+          ctx.shadowBlur = 20;
+          ctx.beginPath();
+          ctx.moveTo(sensor.x, sensor.y);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+          ctx.shadowBlur = 5;
+          ctx.strokeStyle = "rgba(255, 227, 166, .8)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
         const halo = ctx.createRadialGradient(sensor.x, sensor.y, 3, sensor.x, sensor.y, 74 * pulse);
-        halo.addColorStop(0, "rgba(255, 215, 132, .42)");
-        halo.addColorStop(.22, "rgba(237, 176, 75, .19)");
+        halo.addColorStop(0, sensor.active ? "rgba(255, 215, 132, .42)" : "rgba(255, 215, 132, .16)");
+        halo.addColorStop(.22, sensor.active ? "rgba(237, 176, 75, .19)" : "rgba(237, 176, 75, .06)");
         halo.addColorStop(1, "rgba(237, 176, 75, 0)");
         ctx.fillStyle = halo;
         ctx.beginPath();
         ctx.arc(sensor.x, sensor.y, 74 * pulse, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = "rgba(255, 211, 131, .72)";
+        ctx.save();
+        ctx.translate(sensor.x, sensor.y);
+        ctx.rotate(sensor.angle);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = sensor.active ? "#ffc65e" : "rgba(189, 154, 96, .55)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(22, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.strokeStyle = sensor.active ? "rgba(255, 211, 131, .72)" : "rgba(189, 154, 96, .38)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(sensor.x, sensor.y, 21 * pulse, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = "#ffe4a8";
-        ctx.shadowColor = "#ffc45f";
-        ctx.shadowBlur = 24;
+        ctx.fillStyle = sensor.active ? "#ffe4a8" : "#b39a70";
+        ctx.shadowColor = sensor.active ? "#ffc45f" : "transparent";
+        ctx.shadowBlur = sensor.active ? 24 : 0;
         ctx.beginPath();
         ctx.arc(sensor.x, sensor.y, sensor.r * pulse, 0, Math.PI * 2);
         ctx.fill();
@@ -544,6 +586,7 @@
       }
 
       function update(dt) {
+        sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
         movePlayer(dt);
 
         if (!seal.found && overlaps(playerBounds(), seal)) {
@@ -562,6 +605,7 @@
         } else {
           movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
         }
+        sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
       }
 
       function render() {
@@ -592,7 +636,7 @@
 
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
-        if (["a", "d", "s", "w", " "].includes(key)) {
+        if (["a", "d", "s", "w", " ", "e", "q"].includes(key)) {
           event.preventDefault();
         }
         if (["a", "d", "s"].includes(key)) {
@@ -602,6 +646,8 @@
           player.velocity.y = -player.jumpSpeed;
           player.grounded = false;
         }
+        if (key === "e") sensor.active = true;
+        if (key === "q") sensor.active = false;
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
