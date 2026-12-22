@@ -228,6 +228,13 @@
       font: 13px "Courier New", monospace;
     }
 
+    .lever-readout {
+      display: flex;
+      gap: 7px;
+      color: #f0dfbd;
+      font: 10px "Courier New", monospace;
+    }
+
     .hud-item.ink-warning {
       border-left-color: #df6348;
     }
@@ -257,6 +264,7 @@
       .hud-item { min-width: 62px; padding-left: 6px; }
       .hud-label { font-size: 8px; }
       .hud-value { font-size: 10px; }
+      .lever-readout { gap: 4px; font-size: 8px; }
       .chapter { display: none; }
       .hint { flex-wrap: wrap; font-size: 9px; }
       .heat-map { top: 76px; right: 12px; width: 104px; padding: 4px; }
@@ -303,8 +311,15 @@
           <span class="hud-label">INK</span>
           <span class="hud-value" id="ink-status">CLEAR</span>
         </div>
+        <div class="hud-item">
+          <span class="hud-label">LEVERS</span>
+          <span class="lever-readout">
+            <span id="lower-lever-status">L OFF</span>
+            <span id="upper-lever-status">U OFF</span>
+          </span>
+        </div>
       </div>
-      <canvas id="scene" width="960" height="600" aria-label="Move with A and D, jump with W or Space, fast-fall with S, aim the radiant sensor with the mouse, press E to activate it and Q to deactivate it. Collect the parchment seal."></canvas>
+      <canvas id="scene" width="960" height="600" aria-label="Move with A and D, jump with W or Space, fast-fall with S, aim the radiant sensor with the mouse, press E or Q to control the sensor, and press F near a lever to toggle it. Collect the parchment seal."></canvas>
       <div class="heat-map" role="img" aria-label="Heat map of the chamber. Gold symbols mark discovered heat sources.">
         <div class="map-heading"><span>HEAT MAP</span><span id="water-status">WATER LOW</span><span id="map-count">0 / 1</span></div>
         <canvas id="heat-map" width="320" height="200" aria-hidden="true"></canvas>
@@ -324,7 +339,7 @@
       </section>
     </div>
     <footer class="hint">
-      <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim &nbsp;·&nbsp; <strong>E</strong> on &nbsp; <strong>Q</strong> off</span>
+      <span><strong>A / D</strong> &nbsp; move &nbsp;·&nbsp; <strong>W / Space</strong> &nbsp; jump &nbsp;·&nbsp; <strong>S</strong> &nbsp; fast-fall &nbsp;·&nbsp; Mouse aim &nbsp;·&nbsp; <strong>E / Q</strong> sensor &nbsp;·&nbsp; <strong>F</strong> lever</span>
       <span class="objective">Aim the sensor at the parchment seal</span>
     </footer>
   </main>
@@ -340,9 +355,12 @@
       const collisionStatusLabel = document.getElementById("collision-status");
       const inkWarningItem = document.getElementById("ink-warning-item");
       const inkStatusLabel = document.getElementById("ink-status");
+      const lowerLeverStatusLabel = document.getElementById("lower-lever-status");
+      const upperLeverStatusLabel = document.getElementById("upper-lever-status");
       const heatMapCanvas = document.getElementById("heat-map");
       const heatMapCtx = heatMapCanvas.getContext("2d");
       const mapCountLabel = document.getElementById("map-count");
+      const waterStatusLabel = document.getElementById("water-status");
       const completionOverlay = document.getElementById("completion-overlay");
       const completionKicker = document.getElementById("completion-kicker");
       const completionTitle = document.getElementById("completion-title");
@@ -393,6 +411,12 @@
         { x: 710, y: 495, w: 190, h: 22 },
         { x: 120, y: 255, w: 150, h: 18 }
       ];
+      const levers = [
+        { id: "lower", position: { x: 752, y: 471 }, width: 14, height: 24, active: false, platform: platforms[4] },
+        { id: "upper", position: { x: 96, y: 431 }, width: 14, height: 24, active: false, platform: platforms[1] }
+      ];
+      const lowerLever = levers[0];
+      const upperLever = levers[1];
       const obstacles = [
         { x: 320, y: 492, w: 42, h: 56 },
         { x: 530, y: 486, w: 46, h: 62 },
@@ -400,10 +424,18 @@
       ];
       const solids = platforms.concat(obstacles);
       const inkHazards = [
-        { position: { x: 132, y: 445 }, width: 24, height: 10, speed: 48, direction: 1, minX: 92, maxX: 239 },
-        { position: { x: 395, y: 375 }, width: 24, height: 10, speed: 56, direction: -1, minX: 342, maxX: 469 },
-        { position: { x: 648, y: 305 }, width: 24, height: 10, speed: 42, direction: 1, minX: 587, maxX: 724 }
+        { position: { x: 132, y: 445 }, width: 24, height: 10, speed: 48, direction: 1, minX: 92, maxX: 239, opacity: 1, visible: true, visibilityState: "visible", visibilityTimer: 0, visibleDuration: 2.6, invisibleDuration: 2, fadeDuration: 1.2 },
+        { position: { x: 395, y: 375 }, width: 24, height: 10, speed: 56, direction: -1, minX: 342, maxX: 469, opacity: .45, visible: true, visibilityState: "fading-in", visibilityTimer: .54, visibleDuration: 3, invisibleDuration: 2.5, fadeDuration: 1.2 },
+        { position: { x: 648, y: 305 }, width: 24, height: 10, speed: 42, direction: 1, minX: 587, maxX: 724, opacity: 0, visible: false, visibilityState: "hidden", visibilityTimer: .9, visibleDuration: 2.8, invisibleDuration: 2.4, fadeDuration: 1.2 }
       ];
+      const lowerPlatforms = platforms.filter(platform => platform.y >= 450 && platform.h < 40);
+      let submergedPlatformCount = 0;
+      let waterLevel = 52;
+      let waterTargetLevel = 52;
+      let waterTimer = 0;
+      const waterRiseInterval = 10;
+      const waterRiseAmount = 34;
+      const waterRiseSpeed = 28;
       let score = 0;
       let gameState = "level-1";
       let lastTime = 0;
@@ -528,8 +560,22 @@
         heatMapCtx.lineTo(mapX(480) + 40, mapY(259));
         heatMapCtx.stroke();
 
+        const waterY = mapY(height - waterLevel);
+        if (waterY < room.y + room.h) {
+          heatMapCtx.fillStyle = "rgba(50, 124, 142, .48)";
+          heatMapCtx.fillRect(room.x + 1, waterY, room.w - 2, room.y + room.h - waterY);
+          heatMapCtx.strokeStyle = "rgba(142, 205, 206, .65)";
+          heatMapCtx.lineWidth = 1;
+          heatMapCtx.beginPath();
+          heatMapCtx.moveTo(room.x + 1, waterY);
+          heatMapCtx.lineTo(room.x + room.w - 1, waterY);
+          heatMapCtx.stroke();
+        }
+
         solids.forEach(solid => {
-          heatMapCtx.fillStyle = solid.h > 40
+          heatMapCtx.fillStyle = solid.submerged
+            ? "rgba(83, 158, 169, .86)"
+            : solid.h > 40
             ? "rgba(115, 93, 62, .8)"
             : "rgba(143, 115, 73, .72)";
           heatMapCtx.fillRect(
@@ -613,6 +659,10 @@
           face.addColorStop(1, "#29231b");
           ctx.fillStyle = face;
           ctx.fillRect(x, y, w, h);
+          if (platform.submerged) {
+            ctx.fillStyle = "rgba(57, 134, 148, .28)";
+            ctx.fillRect(x, y, w, h);
+          }
           ctx.fillStyle = "#8b704b";
           ctx.fillRect(x, y, w, 3);
           ctx.strokeStyle = "rgba(200, 163, 106, .23)";
@@ -626,6 +676,63 @@
             ctx.stroke();
           }
         });
+      }
+
+      function updateWater(dt) {
+        waterTimer += dt;
+        while (waterTimer >= waterRiseInterval) {
+          waterTimer -= waterRiseInterval;
+          waterTargetLevel = Math.min(height - 70, waterTargetLevel + waterRiseAmount);
+        }
+        waterLevel = approach(waterLevel, waterTargetLevel, waterRiseSpeed * dt);
+
+        const surfaceY = height - waterLevel;
+        submergedPlatformCount = 0;
+        lowerPlatforms.forEach(platform => {
+          platform.submerged = surfaceY < platform.y + platform.h;
+          if (platform.submerged) submergedPlatformCount++;
+        });
+        waterStatusLabel.textContent = submergedPlatformCount > 0
+          ? `WET ${submergedPlatformCount}`
+          : waterLevel < waterTargetLevel
+            ? "WATER RISING"
+            : "WATER LOW";
+      }
+
+      function drawWater() {
+        const surfaceY = height - waterLevel;
+        const water = ctx.createLinearGradient(0, surfaceY, 0, height);
+        water.addColorStop(0, "rgba(77, 151, 158, .36)");
+        water.addColorStop(.22, "rgba(37, 91, 103, .48)");
+        water.addColorStop(1, "rgba(15, 44, 58, .72)");
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(0, surfaceY);
+        for (let x = 0; x <= width; x += 16) {
+          const wave = Math.sin(x * .035 + elapsed * 2.2) * 2.2 +
+            Math.sin(x * .018 - elapsed * 1.4) * 1.2;
+          ctx.lineTo(x, surfaceY + wave);
+        }
+        ctx.lineTo(width, height);
+        ctx.lineTo(0, height);
+        ctx.closePath();
+        ctx.fillStyle = water;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += 16) {
+          const wave = Math.sin(x * .035 + elapsed * 2.2) * 2.2 +
+            Math.sin(x * .018 - elapsed * 1.4) * 1.2;
+          if (x === 0) ctx.moveTo(x, surfaceY + wave);
+          else ctx.lineTo(x, surfaceY + wave);
+        }
+        ctx.strokeStyle = "rgba(170, 221, 211, .72)";
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "#8bcac9";
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.restore();
       }
 
       function drawObstacles() {
@@ -653,6 +760,42 @@
         });
       }
 
+      function drawLevers() {
+        levers.forEach(lever => {
+          const x = lever.position.x;
+          const y = lever.position.y;
+          const pivotX = x + lever.width / 2;
+          const pivotY = y + lever.height - 5;
+          const angle = lever.active ? -Math.PI / 3 : -Math.PI / 8;
+          const tipX = pivotX + Math.cos(angle) * 15;
+          const tipY = pivotY + Math.sin(angle) * 15;
+
+          ctx.save();
+          ctx.fillStyle = "#34291c";
+          ctx.fillRect(x - 5, pivotY - 1, lever.width + 10, 6);
+          ctx.strokeStyle = "rgba(205, 166, 103, .55)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x - 4.5, pivotY - .5, lever.width + 9, 5);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#221b14";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(pivotX, pivotY);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+          ctx.strokeStyle = lever.active ? "#f5cf7e" : "#a78550";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillStyle = lever.active ? "#ffe39b" : "#765a35";
+          ctx.shadowColor = lever.active ? "#ffc65e" : "transparent";
+          ctx.shadowBlur = lever.active ? 12 : 0;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+
       function updateInkHazards(dt) {
         inkHazards.forEach(hazard => {
           hazard.position.x += hazard.speed * hazard.direction * dt;
@@ -663,14 +806,50 @@
             hazard.position.x = hazard.maxX;
             hazard.direction = -1;
           }
+          updateInkVisibility(hazard, dt);
         });
+      }
+
+      function updateInkVisibility(hazard, dt) {
+        hazard.visibilityTimer += dt;
+        if (hazard.visibilityState === "visible") {
+          hazard.opacity = 1;
+          if (hazard.visibilityTimer >= hazard.visibleDuration) {
+            hazard.visibilityState = "fading-out";
+            hazard.visibilityTimer = 0;
+          }
+        } else if (hazard.visibilityState === "fading-out") {
+          hazard.opacity = Math.max(0, 1 - hazard.visibilityTimer / hazard.fadeDuration);
+          if (hazard.opacity === 0) {
+            hazard.visibilityState = "hidden";
+            hazard.visibilityTimer = 0;
+            hazard.visible = false;
+          }
+        } else if (hazard.visibilityState === "hidden") {
+          hazard.opacity = 0;
+          hazard.visible = false;
+          if (hazard.visibilityTimer >= hazard.invisibleDuration) {
+            hazard.visibilityState = "fading-in";
+            hazard.visibilityTimer = 0;
+            hazard.visible = true;
+          }
+        } else {
+          hazard.opacity = Math.min(1, hazard.visibilityTimer / hazard.fadeDuration);
+          hazard.visible = hazard.opacity > 0;
+          if (hazard.opacity === 1) {
+            hazard.visibilityState = "visible";
+            hazard.visibilityTimer = 0;
+          }
+        }
       }
 
       function drawInkHazards() {
         inkHazards.forEach((hazard, index) => {
+          if (!hazard.visible || hazard.opacity <= 0) return;
           const x = hazard.position.x;
           const y = hazard.position.y + Math.sin(elapsed * 5 + index) * 1.2;
           ctx.save();
+          ctx.globalAlpha = hazard.opacity;
           ctx.shadowColor = "rgba(0, 0, 0, .9)";
           ctx.shadowBlur = 8;
           ctx.fillStyle = "#080706";
@@ -941,7 +1120,7 @@
       function checkInkHazardCollisions() {
         if (player.protectionTime > 0) return;
         const bounds = playerBounds();
-        const hit = inkHazards.some(hazard => overlaps(bounds, {
+        const hit = inkHazards.some(hazard => hazard.visible && overlaps(bounds, {
           x: hazard.position.x,
           y: hazard.position.y,
           w: hazard.width,
@@ -959,6 +1138,30 @@
         player.protectionTime = 2.5;
       }
 
+      function interactWithLever() {
+        if (gameState !== "level-1") return;
+        const playerCenterX = player.position.x + player.width / 2;
+        const playerCenterY = player.position.y + player.height / 2;
+        const nearest = levers
+          .map(lever => ({
+            lever,
+            distance: Math.hypot(
+              playerCenterX - (lever.position.x + lever.width / 2),
+              playerCenterY - (lever.position.y + lever.height / 2)
+            )
+          }))
+          .filter(candidate =>
+            candidate.distance <= 58 &&
+            player.grounded &&
+            Math.abs(player.position.y + player.height - candidate.lever.platform.y) <= 10
+          )
+          .sort((a, b) => a.distance - b.distance)[0];
+
+        if (!nearest) return;
+        if (nearest.lever === lowerLever && lowerLever.platform.submerged) return;
+        nearest.lever.active = !nearest.lever.active;
+      }
+
       function showTutorialComplete() {
         gameState = "level-1-complete";
         completionKicker.textContent = "Tutorial complete";
@@ -968,7 +1171,7 @@
         completionScore.textContent =
           `${String(score).padStart(2, "0")} / ${String(totalHeatSources).padStart(2, "0")}`;
         completionInstructions.textContent =
-          "A / D move · W / Space jump · S fast-fall · Mouse aim · E activate sensor · Q deactivate sensor. Keep the beam on the parchment until it heats fully.";
+          "A / D move · W / Space jump · S fast-fall · Mouse aim · E / Q sensor · F toggle a nearby lever. Keep the beam on the parchment until it heats fully.";
         nextLevelButton.textContent = "Proceed to Level 2";
         completionOverlay.hidden = false;
       }
@@ -1097,6 +1300,7 @@
         if (gameState !== "level-1") return;
         player.protectionTime = Math.max(0, player.protectionTime - dt);
         player.inkHitTime = Math.max(0, player.inkHitTime - dt);
+        updateWater(dt);
         updateInkHazards(dt);
         sensor.angle = Math.atan2(mouse.y - sensor.y, mouse.x - sensor.x);
         seal.aligned = sensor.active && !seal.found &&
@@ -1148,6 +1352,12 @@
           movementLabel.textContent = keys.has("s") ? "FAST FALL" : "FALLING";
         }
         sensorStatusLabel.textContent = sensor.active ? "ACTIVE" : "INACTIVE";
+        lowerLeverStatusLabel.textContent = lowerLever.platform.submerged
+          ? "L WET"
+          : lowerLever.active
+            ? "L ON"
+            : "L OFF";
+        upperLeverStatusLabel.textContent = upperLever.active ? "U ON" : "U OFF";
         collisionStatusLabel.textContent = player.inkHitTime > 0
           ? "INK HIT"
           : player.protectionTime > 0
@@ -1170,7 +1380,9 @@
         drawBackground();
         drawPlatforms();
         drawObstacles();
+        drawLevers();
         drawInkHazards();
+        drawWater();
         drawSensor();
         drawSeal();
         drawHeatSource();
@@ -1199,7 +1411,7 @@
 
       window.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
-        if (["a", "d", "s", "w", " ", "e", "q"].includes(key)) {
+        if (["a", "d", "s", "w", " ", "e", "q", "f"].includes(key)) {
           event.preventDefault();
         }
         if (["a", "d", "s"].includes(key)) {
@@ -1211,6 +1423,7 @@
         }
         if (key === "e") sensor.active = true;
         if (key === "q") sensor.active = false;
+        if (key === "f" && !event.repeat) interactWithLever();
       });
       window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
