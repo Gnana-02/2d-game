@@ -204,7 +204,10 @@
       top: 24px;
       left: 28px;
       display: flex;
-      gap: 18px;
+      right: 208px;
+      flex-wrap: wrap;
+      column-gap: 12px;
+      row-gap: 6px;
       pointer-events: none;
       text-shadow: 0 2px 6px #000;
     }
@@ -244,6 +247,22 @@
       color: #ff9a72;
     }
 
+    .hud-item.ink-warning .hud-value {
+      animation: ink-warning-pulse .65s ease-in-out infinite alternate;
+    }
+
+    .hud-item.water-warning {
+      border-left-color: #69c5ca;
+    }
+
+    .hud-item.water-warning #player-water-status {
+      color: #8edbe0;
+    }
+
+    @keyframes ink-warning-pulse {
+      to { color: #ffd2a1; }
+    }
+
     .hint {
       display: flex;
       justify-content: space-between;
@@ -260,14 +279,21 @@
 
     @media (max-width: 600px) {
       body { padding: 14px; }
-      .hud { top: 18px; left: 14px; right: 14px; gap: 4px; flex-wrap: wrap; }
-      .hud-item { min-width: 62px; padding-left: 6px; }
+      .hud {
+        top: 18px;
+        left: 14px;
+        right: 14px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .hud-item { min-width: 0; padding-left: 6px; }
       .hud-label { font-size: 8px; }
       .hud-value { font-size: 10px; }
-      .lever-readout { gap: 4px; font-size: 8px; }
+      .lever-readout { gap: 2px; flex-wrap: wrap; font-size: 7px; }
       .chapter { display: none; }
       .hint { flex-wrap: wrap; font-size: 9px; }
-      .heat-map { top: 76px; right: 12px; width: 104px; padding: 4px; }
+      .heat-map { top: 104px; right: 12px; width: 104px; padding: 4px; }
       .map-heading { margin-bottom: 3px; font-size: 6px; letter-spacing: .04em; }
     }
   </style>
@@ -311,9 +337,10 @@
           <span class="hud-label">INK</span>
           <span class="hud-value" id="ink-status">CLEAR</span>
         </div>
-        <div class="hud-item">
-          <span class="hud-label">LEVERS</span>
+        <div class="hud-item" id="environment-status-item">
+          <span class="hud-label">ENVIRONMENT</span>
           <span class="lever-readout">
+            <span id="player-water-status">DRY</span>
             <span id="lower-lever-status">L OFF</span>
             <span id="upper-lever-status">U OFF</span>
           </span>
@@ -355,6 +382,8 @@
       const collisionStatusLabel = document.getElementById("collision-status");
       const inkWarningItem = document.getElementById("ink-warning-item");
       const inkStatusLabel = document.getElementById("ink-status");
+      const environmentStatusItem = document.getElementById("environment-status-item");
+      const playerWaterStatusLabel = document.getElementById("player-water-status");
       const lowerLeverStatusLabel = document.getElementById("lower-lever-status");
       const upperLeverStatusLabel = document.getElementById("upper-lever-status");
       const heatMapCanvas = document.getElementById("heat-map");
@@ -389,8 +418,11 @@
         grounded: true,
         facing: 1,
         collisionTime: 0,
+        collisionType: "none",
         protectionTime: 0,
-        inkHitTime: 0
+        inkHitTime: 0,
+        inWater: false,
+        submerged: false
       };
       const mechanisms = [
         {
@@ -692,6 +724,14 @@
             ctx.lineTo(seam - 3, y + h - 4);
             ctx.stroke();
           }
+          if (platform.submerged) {
+            ctx.strokeStyle = "rgba(126, 213, 216, .8)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x + 2, y + 2);
+            ctx.lineTo(x + w - 2, y + 2);
+            ctx.stroke();
+          }
         });
       }
 
@@ -709,10 +749,13 @@
           platform.submerged = surfaceY < platform.y + platform.h;
           if (platform.submerged) submergedPlatformCount++;
         });
-        waterStatusLabel.textContent = submergedPlatformCount > 0
-          ? `WET ${submergedPlatformCount}`
-          : waterLevel < waterTargetLevel
-            ? "WATER RISING"
+        const waterRising = waterLevel < waterTargetLevel;
+        waterStatusLabel.textContent = waterRising
+          ? submergedPlatformCount > 0
+            ? `RISING · ${submergedPlatformCount} WET`
+            : "WATER RISING"
+          : submergedPlatformCount > 0
+            ? `WET ${submergedPlatformCount}`
             : "WATER LOW";
       }
 
@@ -1011,8 +1054,53 @@
         const cx = player.position.x + player.width / 2;
         const cy = player.position.y + player.height / 2;
         const aimAngle = Math.atan2(mouse.y - cy, mouse.x - cx);
+        if (player.inWater) {
+          const surfaceY = height - waterLevel;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = "rgba(142, 220, 220, .8)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(
+            cx,
+            surfaceY,
+            player.width * (1 + Math.sin(elapsed * 4) * .12),
+            4,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+          const bubbleY = surfaceY - 5 - (elapsed * 18 % 18);
+          ctx.fillStyle = "rgba(176, 236, 228, .8)";
+          ctx.beginPath();
+          ctx.arc(cx + Math.sin(elapsed * 2) * 9, bubbleY, 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.save();
         ctx.translate(cx, cy);
+
+        if (player.inkHitTime > 0) {
+          ctx.strokeStyle = `rgba(255, 91, 67, ${.55 + Math.sin(elapsed * 18) * .3})`;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = "#ff684d";
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        } else if (player.collisionTime > 0) {
+          ctx.strokeStyle = `rgba(255, 177, 104, ${.4 + player.collisionTime})`;
+          ctx.lineWidth = 2;
+          if (player.collisionType === "landed") {
+            ctx.beginPath();
+            ctx.ellipse(0, 20, 20, 6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.strokeRect(-15, -20, 30, 40);
+          }
+        }
 
         if (player.protectionTime > 0) {
           ctx.strokeStyle = `rgba(255, 213, 139, ${.42 + Math.sin(elapsed * 16) * .2})`;
@@ -1149,7 +1237,7 @@
       function checkInkHazardCollisions() {
         if (player.protectionTime > 0) return;
         const bounds = playerBounds();
-        const hit = inkHazards.some(hazard => hazard.visible && overlaps(bounds, {
+        const hit = inkHazards.some(hazard => hazard.visible && hazard.opacity >= .4 && overlaps(bounds, {
           x: hazard.position.x,
           y: hazard.position.y,
           w: hazard.width,
@@ -1163,6 +1251,7 @@
         player.velocity.y = 0;
         player.grounded = true;
         player.collisionTime = 0;
+        player.collisionType = "none";
         player.inkHitTime = 1;
         player.protectionTime = 2.5;
       }
@@ -1219,17 +1308,20 @@
 
       function movePlayer(dt) {
         let collided = false;
+        let collisionType = "none";
         const wasGrounded = player.grounded;
         const inputX = Number(keys.has("d")) - Number(keys.has("a"));
+        const movementScale = player.inWater ? .68 : 1;
         if (inputX) {
           player.velocity.x = approach(
             player.velocity.x,
-            inputX * player.speed,
-            player.acceleration * dt
+            inputX * player.speed * movementScale,
+            player.acceleration * movementScale * dt
           );
           player.facing = inputX;
         } else {
-          const drag = player.grounded ? player.friction : player.friction * .25;
+          const drag = (player.grounded ? player.friction : player.friction * .25) *
+            (player.inWater ? 1.4 : 1);
           player.velocity.x = approach(player.velocity.x, 0, drag * dt);
         }
 
@@ -1271,11 +1363,13 @@
         if (horizontalCollision) {
           player.velocity.x = 0;
           collided = true;
+          collisionType = "blocked";
         }
 
         player.grounded = false;
         const fastFalling = keys.has("s") && player.velocity.y > 0;
-        player.velocity.y += player.gravity * dt * (fastFalling ? 1.8 : 1);
+        player.velocity.y += player.gravity * dt *
+          (fastFalling ? 1.8 : 1) * (player.inWater ? .82 : 1);
         const previousY = player.position.y;
         const verticalMovement = player.velocity.y * dt;
         let nextY = previousY + verticalMovement;
@@ -1303,8 +1397,12 @@
         }
         player.position.y = nextY;
         if (verticalCollision) {
-          if (verticalMovement < 0 || (!wasGrounded && player.velocity.y > 40)) {
+          if (verticalMovement < 0) {
             collided = true;
+            collisionType = "blocked";
+          } else if (!wasGrounded && player.velocity.y > 40) {
+            collided = true;
+            if (collisionType !== "blocked") collisionType = "landed";
           }
           player.velocity.y = 0;
         }
@@ -1313,16 +1411,24 @@
         const floorBoundary = height - player.height - 12;
         if (player.position.y < ceiling) {
           player.position.y = ceiling;
-          if (player.velocity.y < 0) collided = true;
+          if (player.velocity.y < 0) {
+            collided = true;
+            collisionType = "blocked";
+          }
           player.velocity.y = Math.max(0, player.velocity.y);
         } else if (player.position.y > floorBoundary) {
           player.position.y = floorBoundary;
-          if (!wasGrounded) collided = true;
+          if (!wasGrounded) {
+            collided = true;
+            if (collisionType !== "blocked") collisionType = "landed";
+          }
           player.velocity.y = 0;
           player.grounded = true;
         }
 
         player.collisionTime = collided ? .45 : Math.max(0, player.collisionTime - dt);
+        if (collided) player.collisionType = collisionType;
+        else if (player.collisionTime === 0) player.collisionType = "none";
       }
 
       function update(dt) {
@@ -1330,6 +1436,15 @@
         player.protectionTime = Math.max(0, player.protectionTime - dt);
         player.inkHitTime = Math.max(0, player.inkHitTime - dt);
         updateWater(dt);
+        const waterSurface = height - waterLevel;
+        player.inWater = player.position.y + player.height > waterSurface;
+        player.submerged = player.position.y + player.height / 2 > waterSurface;
+        playerWaterStatusLabel.textContent = player.submerged
+          ? "SUBMERGED"
+          : player.inWater
+            ? "WADING"
+            : "DRY";
+        environmentStatusItem.classList.toggle("water-warning", player.inWater);
         updateInkHazards(dt);
         mechanisms.forEach((mechanism, index) => {
           const { sensor, seal, heatSource } = mechanism;
@@ -1409,7 +1524,9 @@
           : player.protectionTime > 0
             ? "PROTECTED"
             : player.collisionTime > 0
-              ? "BLOCKED"
+              ? player.collisionType === "landed"
+                ? "LANDED"
+                : "BLOCKED"
               : "CLEAR";
         alignmentStatusLabel.textContent = seal.found
           ? "RECOVERED"
@@ -1468,7 +1585,7 @@
           keys.add(key);
         }
         if ((key === "w" || key === " ") && !event.repeat && player.grounded) {
-          player.velocity.y = -player.jumpSpeed;
+          player.velocity.y = -player.jumpSpeed * (player.inWater ? .76 : 1);
           player.grounded = false;
         }
         if (["1", "2", "3"].includes(key) && !event.repeat) {
